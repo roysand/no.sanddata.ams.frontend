@@ -1,10 +1,19 @@
 import { useState } from 'react'
-import { Link, useLocation } from 'react-router-dom'
+import { useLocation, useNavigate } from 'react-router-dom'
 import { ChevronDownIcon, MenuIcon, MonitorIcon, MoonIcon, SunIcon } from 'lucide-react'
 import { useAuth } from '../features/auth/useAuth'
 import { useSelectedLocation } from '../features/locations'
 import { useTheme } from '../app/themeContext'
 import { Button } from '@/components/ui/button'
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuRadioGroup,
+  DropdownMenuRadioItem,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from '@/components/ui/dropdown-menu'
 import { AccountPanel } from './AccountPanel'
 import { MenuPanel } from './MenuPanel'
 import { initialsOf } from './initials'
@@ -17,9 +26,10 @@ const THEME = {
 
 export function Header() {
   const { email, roles, logout } = useAuth()
-  const { selected, hasMultiple } = useSelectedLocation()
+  const { active, selected, select, hasMultiple } = useSelectedLocation()
   const { preference, cycle } = useTheme()
   const { pathname } = useLocation()
+  const navigate = useNavigate()
   const [panel, setPanel] = useState<'account' | 'menu' | null>(null)
 
   // Only users with extra pages (administrators today) get the menu. The server still enforces access.
@@ -74,16 +84,38 @@ export function Header() {
       {onDashboard && selected && (
         <div className="min-h-12 pt-3">
           {hasMultiple ? (
-            <Link
-              to="/locations"
-              aria-label={`${selected.name}. Switch location or see all locations`}
-              className="flex min-w-0 items-center gap-1.5 rounded-lg outline-none focus-visible:ring-3 focus-visible:ring-ring/50"
-            >
-              <span className="truncate text-xl font-extrabold tracking-tight">
-                {selected.name}
-              </span>
-              <ChevronDownIcon className="size-5 shrink-0 text-usage" aria-hidden="true" />
-            </Link>
+            // A dropdown of the active locations to switch between in place, ending with the all-locations overview.
+            <DropdownMenu>
+              <DropdownMenuTrigger
+                aria-label={`${selected.name}. Switch location`}
+                className="flex max-w-full min-w-0 items-center gap-1.5 rounded-lg outline-none focus-visible:ring-3 focus-visible:ring-ring/50"
+              >
+                <span className="truncate text-xl font-extrabold tracking-tight">
+                  {selected.name}
+                </span>
+                <ChevronDownIcon className="size-5 shrink-0 text-usage" aria-hidden="true" />
+              </DropdownMenuTrigger>
+              <DropdownMenuContent align="start" className="min-w-56">
+                <DropdownMenuRadioGroup value={selected.id} onValueChange={select}>
+                  {active.map((location) => (
+                    <DropdownMenuRadioItem
+                      key={location.id}
+                      value={location.id}
+                      className="cursor-pointer py-2 text-base"
+                    >
+                      {location.name}
+                    </DropdownMenuRadioItem>
+                  ))}
+                </DropdownMenuRadioGroup>
+                <DropdownMenuSeparator />
+                <DropdownMenuItem
+                  className="cursor-pointer py-2 text-base"
+                  onSelect={() => navigate('/locations')}
+                >
+                  All locations
+                </DropdownMenuItem>
+              </DropdownMenuContent>
+            </DropdownMenu>
           ) : (
             <p className="truncate text-xl font-extrabold tracking-tight">{selected.name}</p>
           )}
