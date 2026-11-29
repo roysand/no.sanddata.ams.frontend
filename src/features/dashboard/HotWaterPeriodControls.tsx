@@ -15,10 +15,13 @@ const PERIODS: { value: HotWaterPeriod; label: string }[] = [
 export function HotWaterPeriodControls({
   state,
   busy,
+  canGoBack,
 }: {
   state: HotWaterPeriodState
   /** The next period is still loading, so the arrows wait. */
   busy: boolean
+  /** Overrides the hot water's own limit (its first recorded day), for the electricity view. */
+  canGoBack?: boolean
 }) {
   const { period, offset, setOffset, choose, view } = state
   return (
@@ -35,7 +38,7 @@ export function HotWaterPeriodControls({
           variant="ghost"
           size="icon"
           aria-label={`Previous ${period}`}
-          disabled={!view.canGoBack || busy}
+          disabled={!(canGoBack ?? view.canGoBack) || busy}
           onClick={() => setOffset(offset - 1)}
         >
           <ChevronLeft />

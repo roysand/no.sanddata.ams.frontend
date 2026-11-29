@@ -32,6 +32,7 @@ import {
 import { osloDayStartUtc, osloMonth, osloToday, sameHourYesterday } from './format'
 import { addDays, dayStart, periodPlan, type Period, type PeriodWindow } from './periods'
 import { heatmapDays, heatmapFrom } from './heatmap'
+import { periodWindow, type ElectricityItem } from './heaterElectricity'
 import { standbyDays, standbyFrom } from './standby'
 import {
   RECENT_WINDOW_MS,
@@ -410,6 +411,66 @@ export function useHotWaterForAll(
   isCurrent: boolean,
 ) {
   return useQueries({ queries: ids.map((id) => hotWaterOptions(id, period, date, isCurrent)) })
+}
+
+/**
+ * The heater's own kWh and kr for the period that starts on `date` (spec 022): per hour for a day, per Oslo day
+ * otherwise (the year is summed per month on render). Only the period going on now is refreshed.
+ */
+const heaterElectricityOptions = (
+  locationId: string | undefined,
+  period: HotWaterPeriod,
+  date: string,
+  isCurrent: boolean,
+) =>
+  queryOptions({
+    queryKey: ['water-heater', 'electricity', locationId, period, date],
+    queryFn: async (): Promise<ElectricityItem[]> => {
+      const window = periodWindow(period, date)
+      if (period === 'day') {
+        const answer = await getHourlyCost(
+          locationId!,
+          new Date(window.from).toISOString(),
+          new Date(window.to - 1000).toISOString(),
+        )
+        return answer.items.map((item) => ({
+          start: item.hourStart,
+          waterHeater: item.waterHeater,
+        }))
+      }
+      const today = osloToday()
+      const last = window.lastDate < today ? window.lastDate : today
+      const answer = await getDailyCostRange(locationId!, window.firstDate, last)
+      return answer.items.map((item) => ({
+        start: dayStart(item.date).toISOString(),
+        waterHeater: item.waterHeater,
+      }))
+    },
+    enabled: !!locationId,
+    placeholderData: keepPreviousData,
+    staleTime: 5 * ONE_MINUTE,
+    refetchInterval: isCurrent ? 5 * ONE_MINUTE : false,
+  })
+
+export function useHeaterElectricity(
+  locationId: string | undefined,
+  period: HotWaterPeriod,
+  date: string,
+  isCurrent: boolean,
+) {
+  return useQuery(heaterElectricityOptions(locationId, period, date, isCurrent))
+}
+
+/** The electricity used by several heaters in one period (spec 022), in the order of `ids`. */
+export function useHeaterElectricityForAll(
+  ids: string[],
+  period: HotWaterPeriod,
+  date: string,
+  isCurrent: boolean,
+) {
+  return useQueries({
+    queries: ids.map((id) => heaterElectricityOptions(id, period, date, isCurrent)),
+  })
 }
 
 /** Today's hourly cost and this month's bill of several heaters' locations (spec 021): two results per id. */

@@ -114,7 +114,7 @@ export interface HotWaterRow {
   litresPartial: number | null
 }
 
-interface Part {
+export interface Part {
   start: number
   end: number
   label: string
@@ -122,12 +122,15 @@ interface Part {
 }
 
 /** Every part of the whole period, so the axis stays put while the current period fills in. */
-function parts(answer: HotWater, thisYear: number): Part[] {
-  const from = new Date(answer.from).getTime()
-  const to = new Date(answer.to).getTime()
+export function periodParts(
+  period: HotWaterPeriod,
+  from: number,
+  to: number,
+  thisYear: number,
+): Part[] {
   const list: Part[] = []
 
-  if (answer.period === 'day') {
+  if (period === 'day') {
     // Hour steps in UTC give 23 or 25 hours on the days the clocks change.
     for (let t = from; t < to; t += HOUR_MS) {
       const [start, end] = [new Date(t).toISOString(), new Date(t + HOUR_MS).toISOString()]
@@ -141,7 +144,7 @@ function parts(answer: HotWater, thisYear: number): Part[] {
     return list
   }
 
-  if (answer.period === 'year') {
+  if (period === 'year') {
     const year = Number(osloToday(new Date(from)).slice(0, 4))
     for (let month = 1; month <= 12; month++) {
       const first = `${year}-${pad(month)}-01`
@@ -163,9 +166,7 @@ function parts(answer: HotWater, thisYear: number): Part[] {
       start: dayStart(date).getTime(),
       end: dayStart(addDays(date, 1)).getTime(),
       label:
-        answer.period === 'week'
-          ? weekdayShort.format(anchor(date))
-          : String(Number(date.slice(8, 10))),
+        period === 'week' ? weekdayShort.format(anchor(date)) : String(Number(date.slice(8, 10))),
       span: dayName(date, thisYear).title,
     })
   }
@@ -177,7 +178,10 @@ export function hotWaterRows(answer: HotWater, now: Date): HotWaterRow[] {
   const byStart = new Map(answer.items.map((item) => [new Date(item.start).getTime(), item]))
   const thisYear = Number(osloToday(now).slice(0, 4))
 
-  return parts(answer, thisYear).map((part) => {
+  const from = new Date(answer.from).getTime()
+  const to = new Date(answer.to).getTime()
+
+  return periodParts(answer.period, from, to, thisYear).map((part) => {
     const item = byStart.get(part.start)
     const litres = item?.litres ?? null
     // The part going on now is measured against its time so far, so it isn't marked for being unfinished.
