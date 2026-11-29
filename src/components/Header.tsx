@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { useLocation, useNavigate } from 'react-router-dom'
 import { ChevronDownIcon, MenuIcon, MonitorIcon, MoonIcon, SunIcon } from 'lucide-react'
 import { useAuth } from '../features/auth/useAuth'
-import { useSelectedLocation } from '../features/locations'
+import { heaterLocations, useSelectedLocation } from '../features/locations'
 import { useTheme } from '../app/themeContext'
 import { Button } from '@/components/ui/button'
 import {
@@ -17,6 +17,9 @@ import {
 import { AccountPanel } from './AccountPanel'
 import { MenuPanel } from './MenuPanel'
 import { initialsOf } from './initials'
+
+/** The value of the All heaters item in the switcher's radio group; a location id is never this. */
+const ALL_HEATERS = 'all'
 
 const THEME = {
   system: { Icon: MonitorIcon, label: 'follow device' },
@@ -35,6 +38,11 @@ export function Header() {
   // Only users with extra pages (administrators today) get the menu. The server still enforces access.
   const isAdmin = roles.includes('Admin')
   const onDashboard = pathname === '/' || pathname === '/history'
+  // The Heater tab names its heater and switches between them (spec 021); All heaters is its own page.
+  const onAllHeaters = pathname === '/water-heater/all'
+  const onHeater = pathname === '/water-heater' || onAllHeaters
+  const heaters = heaterLocations(active)
+  const heaterSwitcher = onHeater && heaters.length > 1
   const { Icon, label } = THEME[preference]
 
   return (
@@ -121,6 +129,66 @@ export function Header() {
           )}
           <p className="text-sm text-muted-foreground">
             {selected.address} · price zone {selected.zone}
+          </p>
+        </div>
+      )}
+
+      {onHeater && (selected || onAllHeaters) && (
+        <div className="min-h-12 pt-3">
+          {heaterSwitcher ? (
+            // Only the locations with a heater, then All heaters (spec 021). Picking a heater selects it everywhere.
+            <DropdownMenu>
+              <DropdownMenuTrigger
+                aria-label={`${onAllHeaters ? 'All heaters' : selected?.name}. Switch heater`}
+                className="flex max-w-full min-w-0 items-center gap-1.5 rounded-lg outline-none focus-visible:ring-3 focus-visible:ring-ring/50"
+              >
+                <span className="truncate text-xl font-extrabold tracking-tight">
+                  {onAllHeaters ? 'All heaters' : selected?.name}
+                </span>
+                <ChevronDownIcon className="size-5 shrink-0 text-usage" aria-hidden="true" />
+              </DropdownMenuTrigger>
+              <DropdownMenuContent align="start" className="min-w-56">
+                <DropdownMenuRadioGroup
+                  value={onAllHeaters ? ALL_HEATERS : (selected?.id ?? '')}
+                  onValueChange={(value) => {
+                    if (value === ALL_HEATERS) {
+                      navigate('/water-heater/all')
+                      return
+                    }
+                    select(value)
+                    if (onAllHeaters) navigate('/water-heater')
+                  }}
+                >
+                  {heaters.map((location) => (
+                    <DropdownMenuRadioItem
+                      key={location.id}
+                      value={location.id}
+                      className="cursor-pointer py-2 text-base"
+                    >
+                      {location.name}
+                    </DropdownMenuRadioItem>
+                  ))}
+                  <DropdownMenuSeparator />
+                  <DropdownMenuRadioItem
+                    value={ALL_HEATERS}
+                    className="cursor-pointer py-2 text-base"
+                  >
+                    All heaters
+                  </DropdownMenuRadioItem>
+                </DropdownMenuRadioGroup>
+              </DropdownMenuContent>
+            </DropdownMenu>
+          ) : (
+            selected && (
+              <p className="truncate text-xl font-extrabold tracking-tight">{selected.name}</p>
+            )
+          )}
+          <p className="text-sm text-muted-foreground">
+            {onAllHeaters
+              ? `${heaters.length} water heaters`
+              : selected?.hasWaterHeater
+                ? `OSO water heater · ${selected.address}`
+                : selected && `${selected.address} · price zone ${selected.zone}`}
           </p>
         </div>
       )}

@@ -8,10 +8,11 @@ import { renderWithQuery } from '../test/render'
 import { server } from '../test/server'
 import { Header } from './Header'
 
-const location = (id: string, name: string, isActive = true) => ({
+const location = (id: string, name: string, isActive = true, hasWaterHeater = false) => ({
   id,
   name,
   address: 'Somewhere 1',
+  hasWaterHeater,
   zone: 'NO1',
   serialNumber: `SN-${id}`,
   hasNorgesPriceAgreement: false,
@@ -136,7 +137,9 @@ describe('Header', () => {
 
     await user.click(within(menu).getByRole('menuitemradio', { name: 'Cabin' }))
 
-    expect(await screen.findByRole('button', { name: /Cabin.*Switch location/ })).toBeInTheDocument()
+    expect(
+      await screen.findByRole('button', { name: /Cabin.*Switch location/ }),
+    ).toBeInTheDocument()
     expect(localStorage.getItem('ams.selectedLocation')).toBe('l2')
   })
 
@@ -145,5 +148,90 @@ describe('Header', () => {
 
     expect(await screen.findByText('Home')).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: /Switch location/ })).not.toBeInTheDocument()
+  })
+  describe('on the Heater tab (spec 021)', () => {
+    const twoHeaters = [
+      location('l1', 'Home', true, true),
+      location('l2', 'Cabin', true, true),
+      location('l3', 'Flat', true, false),
+    ]
+
+    it('names the heater and lists only the locations with a heater, then All heaters', async () => {
+      const user = userEvent.setup()
+      renderHeader(['User'], twoHeaters, { path: '/water-heater' })
+
+      await user.click(await screen.findByRole('button', { name: /Home.*Switch heater/ }))
+      const menu = await screen.findByRole('menu')
+
+      expect(screen.getByText('OSO water heater · Somewhere 1')).toBeInTheDocument()
+      expect(within(menu).getByRole('menuitemradio', { name: 'Home' })).toBeChecked()
+      expect(within(menu).getByRole('menuitemradio', { name: 'Cabin' })).not.toBeChecked()
+      expect(within(menu).queryByRole('menuitemradio', { name: 'Flat' })).not.toBeInTheDocument()
+      expect(within(menu).getByRole('menuitemradio', { name: 'All heaters' })).not.toBeChecked()
+    })
+
+    it('selects the picked heater for the whole app', async () => {
+      const user = userEvent.setup()
+      renderHeader(['User'], twoHeaters, { path: '/water-heater' })
+
+      await user.click(await screen.findByRole('button', { name: /Home.*Switch heater/ }))
+      await user.click(await screen.findByRole('menuitemradio', { name: 'Cabin' }))
+
+      expect(
+        await screen.findByRole('button', { name: /Cabin.*Switch heater/ }),
+      ).toBeInTheDocument()
+      expect(localStorage.getItem('ams.selectedLocation')).toBe('l2')
+    })
+
+    it('shows All heaters as the title, marked in the list, without changing the selected location', async () => {
+      const user = userEvent.setup()
+      renderHeader(['User'], twoHeaters, { path: '/water-heater/all' })
+
+      await user.click(await screen.findByRole('button', { name: /All heaters.*Switch heater/ }))
+      const menu = await screen.findByRole('menu')
+
+      expect(screen.getByText('2 water heaters')).toBeInTheDocument()
+      expect(within(menu).getByRole('menuitemradio', { name: 'All heaters' })).toBeChecked()
+      expect(localStorage.getItem('ams.selectedLocation')).toBeNull()
+    })
+
+    it('shows a single heater as plain text, without a switcher', async () => {
+      renderHeader(['User'], [location('l1', 'Home', true, true), location('l2', 'Flat')], {
+        path: '/water-heater',
+      })
+
+      expect(await screen.findByText('Home')).toBeInTheDocument()
+      expect(screen.getByText('OSO water heater · Somewhere 1')).toBeInTheDocument()
+      expect(screen.queryByRole('button', { name: /Switch heater/ })).not.toBeInTheDocument()
+    })
+
+    it('keeps the switcher when the selected location has no heater', async () => {
+      const user = userEvent.setup()
+      renderHeader(
+        ['User'],
+        [
+          location('l3', 'Flat'),
+          location('l1', 'Home', true, true),
+          location('l2', 'Cabin', true, true),
+        ],
+        { path: '/water-heater' },
+      )
+
+      expect(await screen.findByRole('button', { name: /Flat.*Switch heater/ })).toBeInTheDocument()
+      expect(screen.getByText('Somewhere 1 · price zone NO1')).toBeInTheDocument()
+      await user.click(screen.getByRole('button', { name: /Flat.*Switch heater/ }))
+      expect(await screen.findByRole('menuitemradio', { name: 'Home' })).toBeInTheDocument()
+    })
+
+    it('still lists every location with All locations on Now', async () => {
+      const user = userEvent.setup()
+      renderHeader(['User'], twoHeaters)
+
+      await user.click(await screen.findByRole('button', { name: /Home.*Switch location/ }))
+
+      const menu = await screen.findByRole('menu')
+      expect(within(menu).getByRole('menuitemradio', { name: 'Flat' })).toBeInTheDocument()
+      expect(within(menu).getByRole('menuitem', { name: 'All locations' })).toBeInTheDocument()
+    })
   })
 })

@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import {
   keepPreviousData,
+  queryOptions,
   useMutation,
   useQueries,
   useQuery,
@@ -53,13 +54,16 @@ export function useCurrentHourCost(locationId: string | undefined) {
   })
 }
 
-export function useTodayHourlyCost(locationId: string | undefined) {
-  return useQuery({
+const todayHourlyCostOptions = (locationId: string | undefined) =>
+  queryOptions({
     queryKey: ['cost', 'hourly-today', locationId],
     queryFn: () => getHourlyCost(locationId!, osloDayStartUtc(new Date()).toISOString()),
     enabled: !!locationId,
     refetchInterval: 5 * ONE_MINUTE,
   })
+
+export function useTodayHourlyCost(locationId: string | undefined) {
+  return useQuery(todayHourlyCostOptions(locationId))
 }
 
 export function useDailyCost(locationId: string | undefined) {
@@ -261,13 +265,16 @@ export function useCapacityCharge(
  * The bill of a month. Only the current month changes as readings arrive, so only it is refreshed. The key starts
  * with `cost`, so an admin pricing change refetches it.
  */
-export function useMonthlyBill(locationId: string | undefined, month: string, isCurrent: boolean) {
-  return useQuery({
+const monthlyBillOptions = (locationId: string | undefined, month: string, isCurrent: boolean) =>
+  queryOptions({
     queryKey: ['cost', 'bill', locationId, month],
     queryFn: () => getMonthlyBill(locationId!, month),
     enabled: !!locationId,
     refetchInterval: isCurrent ? 15 * ONE_MINUTE : false,
   })
+
+export function useMonthlyBill(locationId: string | undefined, month: string, isCurrent: boolean) {
+  return useQuery(monthlyBillOptions(locationId, month, isCurrent))
 }
 
 /**
@@ -334,14 +341,22 @@ export const isNotFound = (error: unknown) => error instanceof ApiError && error
  * times). A 404 means there is no heater, so polling stops; no retries, since a failed read is tried again at the next
  * minute and OSO may already have taken 10 s to fail.
  */
-export function useWaterHeaterState(locationId: string | undefined) {
-  return useQuery({
+const waterHeaterStateOptions = (locationId: string | undefined) =>
+  queryOptions({
     queryKey: ['water-heater', 'state', locationId],
     queryFn: () => getWaterHeaterState(locationId!),
     enabled: !!locationId,
     retry: false,
     refetchInterval: (query) => (isNotFound(query.state.error) ? false : ONE_MINUTE),
   })
+
+export function useWaterHeaterState(locationId: string | undefined) {
+  return useQuery(waterHeaterStateOptions(locationId))
+}
+
+/** The states of several heaters (spec 021), in the order of `ids`; same keys and interval as the single hook. */
+export function useWaterHeaterStates(ids: string[]) {
+  return useQueries({ queries: ids.map((id) => waterHeaterStateOptions(id)) })
 }
 
 /**
@@ -363,13 +378,13 @@ export function useEvChargerState(locationId: string | undefined, enabled = true
  * The hot water used in a period (spec 018, research R2). The bars of the last period stay while the next loads. Only
  * the current period changes, so only it is read again, every 5 minutes.
  */
-export function useHotWater(
+const hotWaterOptions = (
   locationId: string | undefined,
   period: HotWaterPeriod,
   date: string,
   isCurrent: boolean,
-) {
-  return useQuery({
+) =>
+  queryOptions({
     queryKey: ['water-heater', 'hot-water', locationId, period, date],
     queryFn: () => getHotWater(locationId!, period, date),
     enabled: !!locationId,
@@ -377,6 +392,31 @@ export function useHotWater(
     staleTime: 5 * ONE_MINUTE,
     refetchInterval: isCurrent ? 5 * ONE_MINUTE : false,
   })
+
+export function useHotWater(
+  locationId: string | undefined,
+  period: HotWaterPeriod,
+  date: string,
+  isCurrent: boolean,
+) {
+  return useQuery(hotWaterOptions(locationId, period, date, isCurrent))
+}
+
+/** The hot water used by several heaters in one period (spec 021), in the order of `ids`. */
+export function useHotWaterForAll(
+  ids: string[],
+  period: HotWaterPeriod,
+  date: string,
+  isCurrent: boolean,
+) {
+  return useQueries({ queries: ids.map((id) => hotWaterOptions(id, period, date, isCurrent)) })
+}
+
+/** Today's hourly cost and this month's bill of several heaters' locations (spec 021): two results per id. */
+export function useHeatersEnergy(ids: string[], month: string) {
+  const today = useQueries({ queries: ids.map((id) => todayHourlyCostOptions(id)) })
+  const bills = useQueries({ queries: ids.map((id) => monthlyBillOptions(id, month, true)) })
+  return ids.map((id, i) => ({ id, today: today[i], bill: bills[i] }))
 }
 
 /** The current time, refreshed every `intervalMs`, for text that moves on between fetches ("updated 2 minutes ago"). */

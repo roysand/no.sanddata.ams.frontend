@@ -202,6 +202,90 @@ export function hotWaterRows(answer: HotWater, now: Date): HotWaterRow[] {
   })
 }
 
+// ---- All heaters stacked (spec 021, research R5) ---------------------------------------------------------------------
+
+/** One heater's part of a stacked bar, as in its own tooltip. */
+export interface HeaterLitres {
+  name: string
+  litres: number | null
+  partial: boolean
+  sampledShare: number | null
+}
+
+export interface StackedBase {
+  /** As `HotWaterRow`: the same for every heater, since the period is. */
+  key: string
+  label: string
+  span: string
+  /** The heaters' litres added up; null when no heater has any for the part. */
+  litres: number | null
+  perHeater: HeaterLitres[]
+}
+
+/** The bar's series: `h0Full`, `h0Partial`, `h1Full` …, one of each heater's two being null. */
+export type StackedHotWaterRow = StackedBase &
+  Record<`h${number}Full` | `h${number}Partial`, number | null>
+
+/** The series key of a heater's bars, by its index. */
+export const fullKey = (index: number) => `h${index}Full` as const
+export const partialKey = (index: number) => `h${index}Partial` as const
+
+export interface StackedHotWater {
+  rows: StackedHotWaterRow[]
+  /** The heaters' totals added up; null when none has any. */
+  totalLitres: number | null
+}
+
+/**
+ * The hot water of several heaters in one set of bars: each part's litres per heater, so the chart can stack them and
+ * the tooltip can name them. A heater without an answer (still loading or failed) contributes nothing. Each heater's
+ * gaps and partly recorded parts are its own, as on its page (`hotWaterRows`). Empty when no heater has an answer.
+ */
+export function stackHotWater(
+  heaters: { name: string; answer: HotWater | null | undefined }[],
+  now: Date,
+): StackedHotWater {
+  const rowsByHeater = heaters.map(({ answer }) => (answer ? hotWaterRows(answer, now) : null))
+  const axis = rowsByHeater.find((rows) => rows !== null)
+  if (!axis) return { rows: [], totalLitres: null }
+
+  const rows = axis.map((part, i): StackedHotWaterRow => {
+    const perHeater = heaters.map(({ name }, h): HeaterLitres => {
+      const row = rowsByHeater[h]?.[i]
+      return {
+        name,
+        litres: row?.litres ?? null,
+        partial: row?.partial ?? false,
+        sampledShare: row?.sampledShare ?? null,
+      }
+    })
+    const present = perHeater.filter((heater) => heater.litres !== null)
+    const series = Object.fromEntries(
+      heaters.flatMap((_, h) => [
+        [fullKey(h), rowsByHeater[h]?.[i]?.litresFull ?? null],
+        [partialKey(h), rowsByHeater[h]?.[i]?.litresPartial ?? null],
+      ]),
+    )
+    return {
+      key: part.key,
+      label: part.label,
+      span: part.span,
+      litres: present.length === 0 ? null : present.reduce((sum, h) => sum + (h.litres ?? 0), 0),
+      perHeater,
+      ...series,
+    }
+  })
+
+  const totals = heaters.flatMap(({ answer }) =>
+    answer?.totalLitres != null ? [answer.totalLitres] : [],
+  )
+  return { rows, totalLitres: totals.length === 0 ? null : totals.reduce((sum, t) => sum + t, 0) }
+}
+
+/** Under both hot water cards: what the litres are. */
+export const HOT_WATER_NOTE =
+  "Litres of water at 40 °C (V40), worked out from the tank's hot water. Small draws, such as a hand wash, are counted, so the total can be higher than the OSO app's."
+
 const litresFormat = new Intl.NumberFormat('nb-NO', { maximumFractionDigits: 0 })
 /** 1234 -> "1 234 L" */
 export const formatLitres = (litres: number) => `${litresFormat.format(litres)} L`

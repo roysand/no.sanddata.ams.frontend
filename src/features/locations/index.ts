@@ -34,4 +34,4 @@ export type {
   MeterCommentFormValues,
 } from './schema'
 export { toFormServerError } from './serverErrors'
-export { useSelectedLocation } from './selectedLocation'
+export { useSelectedLocation, heaterLocations } from './selectedLocation'

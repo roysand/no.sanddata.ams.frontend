@@ -7,6 +7,7 @@ import { DashboardPage } from '../features/dashboard/DashboardPage'
 import { HistoryPage } from '../features/dashboard/HistoryPage'
 import { EvChargerPage } from '../features/dashboard/EvChargerPage'
 import { WaterHeaterPage } from '../features/dashboard/WaterHeaterPage'
+import { AllWaterHeatersPage } from '../features/dashboard/AllWaterHeatersPage'
 import { UsersPage } from '../features/admin/UsersPage'
 import { AdminLocationsPage } from '../features/admin/AdminLocationsPage'
 import { NorgesPrisPage } from '../features/admin/NorgesPrisPage'
@@ -28,6 +29,7 @@ export const router = createBrowserRouter([
           { path: '/setup', element: <SetupPage /> },
           { path: '/history', element: <HistoryPage /> },
           { path: '/water-heater', element: <WaterHeaterPage /> },
+          { path: '/water-heater/all', element: <AllWaterHeatersPage /> },
           { path: '/ev-charger', element: <EvChargerPage /> },
           { path: '/locations', element: <LocationsEntry /> },
           { path: '/locations/manage', element: <LocationsPage /> },

@@ -34,6 +34,11 @@ function subscribe(notify: () => void) {
   }
 }
 
+/** The locations with a water heater, in list order (spec 021): the ones the Heater switcher offers. */
+export function heaterLocations(active: LocationSummary[]): LocationSummary[] {
+  return active.filter((location) => location.hasWaterHeater === true)
+}
+
 /**
  * The location the user is looking at, remembered per device. Owners also receive their inactive
  * locations; everything the dashboard shows is limited to the active ones.

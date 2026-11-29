@@ -1,0 +1,58 @@
+import { ChevronLeft, ChevronRight } from 'lucide-react'
+import { Button } from '@/components/ui/button'
+import { Segmented } from '@/components/ui/segmented'
+import type { HotWaterPeriodState } from './useHotWaterPeriod'
+import type { HotWaterPeriod } from './types'
+
+const PERIODS: { value: HotWaterPeriod; label: string }[] = [
+  { value: 'day', label: 'Day' },
+  { value: 'week', label: 'Week' },
+  { value: 'month', label: 'Month' },
+  { value: 'year', label: 'Year' },
+]
+
+/** The Day, Week, Month and Year choice, and the arrows that step back and forward. */
+export function HotWaterPeriodControls({
+  state,
+  busy,
+}: {
+  state: HotWaterPeriodState
+  /** The next period is still loading, so the arrows wait. */
+  busy: boolean
+}) {
+  const { period, offset, setOffset, choose, view } = state
+  return (
+    <>
+      <Segmented
+        className="mt-3"
+        label="Period"
+        value={period}
+        onChange={choose}
+        options={PERIODS}
+      />
+      <div className="mt-3 flex items-center justify-between gap-2">
+        <Button
+          variant="ghost"
+          size="icon"
+          aria-label={`Previous ${period}`}
+          disabled={!view.canGoBack || busy}
+          onClick={() => setOffset(offset - 1)}
+        >
+          <ChevronLeft />
+        </Button>
+        <span className="text-sm font-semibold" aria-live="polite">
+          {view.title}
+        </span>
+        <Button
+          variant="ghost"
+          size="icon"
+          aria-label={`Next ${period}`}
+          disabled={offset === 0}
+          onClick={() => setOffset(offset + 1)}
+        >
+          <ChevronRight />
+        </Button>
+      </div>
+    </>
+  )
+}

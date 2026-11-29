@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { answer, hotWaterDay } from '../../test/hotWater'
 import { dayStart } from './periods'
-import { formatLitres, hotWaterRows, hotWaterView, mondayOf } from './hotWater'
+import { formatLitres, hotWaterRows, hotWaterView, mondayOf, stackHotWater } from './hotWater'
 
 // Wednesday 25 November 2026, 09:30 in Oslo.
 const NOW = new Date('2026-11-25T08:30:00Z')
@@ -154,5 +154,95 @@ describe('formatLitres', () => {
   it('gives whole litres with a thin space for thousands', () => {
     expect(formatLitres(125).replace(/\s/g, ' ')).toBe('125 L')
     expect(formatLitres(1234).replace(/\s/g, ' ')).toBe('1 234 L')
+  })
+})
+
+describe('stackHotWater (spec 021)', () => {
+  const day = (litres: Record<number, number | null>, sampled: Record<number, number> = {}) =>
+    hotWaterDay('2026-11-25', litres, { now: NOW, sampled })
+
+  it('adds the heaters up per part and in total', () => {
+    const stacked = stackHotWater(
+      [
+        { name: 'Hjemme', answer: day({ 7: 40, 8: 10 }) },
+        { name: 'Hytta', answer: day({ 7: 5 }) },
+      ],
+      NOW,
+    )
+
+    const seven = stacked.rows.find((row) => row.label === '07')!
+    expect(seven.litres).toBe(45)
+    expect(seven.perHeater.map((h) => [h.name, h.litres])).toEqual([
+      ['Hjemme', 40],
+      ['Hytta', 5],
+    ])
+    expect(seven.h0Full).toBe(40)
+    expect(seven.h1Full).toBe(5)
+    expect(stacked.totalLitres).toBe(55)
+  })
+
+  it("keeps one heater's gap a gap and sums only the other", () => {
+    const stacked = stackHotWater(
+      [
+        { name: 'Hjemme', answer: day({ 7: null }) },
+        { name: 'Hytta', answer: day({ 7: 5 }) },
+      ],
+      NOW,
+    )
+
+    const seven = stacked.rows.find((row) => row.label === '07')!
+    expect(seven.h0Full).toBeNull()
+    expect(seven.litres).toBe(5)
+  })
+
+  it('has no litres for a part where every heater has a gap, never 0', () => {
+    const stacked = stackHotWater(
+      [
+        { name: 'Hjemme', answer: day({ 7: null }) },
+        { name: 'Hytta', answer: day({ 7: null }) },
+      ],
+      NOW,
+    )
+
+    expect(stacked.rows.find((row) => row.label === '07')!.litres).toBeNull()
+  })
+
+  it("puts one heater's partly recorded part in its paler series", () => {
+    const stacked = stackHotWater(
+      [
+        { name: 'Hjemme', answer: day({ 7: 40 }, { 7: 30 }) },
+        { name: 'Hytta', answer: day({ 7: 5 }) },
+      ],
+      NOW,
+    )
+
+    const seven = stacked.rows.find((row) => row.label === '07')!
+    expect(seven.h0Full).toBeNull()
+    expect(seven.h0Partial).toBe(40)
+    expect(seven.h1Full).toBe(5)
+    expect(seven.h1Partial).toBeNull()
+    expect(seven.perHeater[0].partial).toBe(true)
+  })
+
+  it('draws the heaters that have an answer when another has none', () => {
+    const stacked = stackHotWater(
+      [
+        { name: 'Hjemme', answer: null },
+        { name: 'Hytta', answer: day({ 7: 5 }) },
+      ],
+      NOW,
+    )
+
+    const seven = stacked.rows.find((row) => row.label === '07')!
+    expect(seven.perHeater[0].litres).toBeNull()
+    expect(seven.litres).toBe(5)
+    expect(stacked.totalLitres).toBe(5)
+  })
+
+  it('is empty, with no total, when no heater has an answer', () => {
+    expect(stackHotWater([{ name: 'Hjemme', answer: null }], NOW)).toEqual({
+      rows: [],
+      totalLitres: null,
+    })
   })
 })

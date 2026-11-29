@@ -4,19 +4,11 @@ import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Skeleton } from '@/components/ui/skeleton'
 import { formatAge, formatCelsius, formatKw, formatOsloDateTime } from './format'
 import { isNotFound, useNow, useWaterHeaterState } from './hooks'
+import { heaterSummary } from './heaterSummary'
 import type { WaterHeaterState } from './types'
 import { AuthContext } from '../auth/context'
 import { WaterHeaterTank } from './WaterHeaterTank'
 import { HighDemandSwitch } from './HighDemandSwitch'
-
-/** The API calls a reading stale after 15 minutes; between fetches the card counts on from the last answer. */
-const STALE_AFTER_SECONDS = 900
-
-const MODE_LABEL: Partial<Record<WaterHeaterState['specialMode']['mode'], string>> = {
-  Holiday: 'Holiday',
-  // OSO's status calls it Supercharge; its app and our switch call it High Demand (spec 020).
-  Supercharge: 'High Demand',
-}
 
 const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`
 
@@ -49,8 +41,8 @@ export function WaterHeaterCard({ locationId }: { locationId: string }) {
     <Card role="region" aria-label="Water heater">
       <CardHeader className="flex flex-row items-center justify-between gap-2">
         <CardTitle className="text-base font-extrabold">Water heater</CardTitle>
-        {data && MODE_LABEL[data.specialMode.mode] && (
-          <Badge variant="secondary">{MODE_LABEL[data.specialMode.mode]}</Badge>
+        {data && heaterSummary(data, 0).mode && (
+          <Badge variant="secondary">{heaterSummary(data, 0).mode}</Badge>
         )}
       </CardHeader>
       <CardContent>
@@ -81,8 +73,9 @@ function HeaterFigures({
 }) {
   const { hotWater, temperatures, specialMode } = state
   const { availableLitres40: available, maxLitres40: max } = hotWater
+  const summary = heaterSummary(state, ageSeconds)
+  const { percent, isOld, mode } = summary
   const hasLitres = available !== null && max !== null && max > 0
-  const percent = hasLitres ? Math.min(Math.max(available / max, 0), 1) * 100 : null
 
   const tank = {
     top: temperatures.topCelsius,
@@ -103,8 +96,7 @@ function HeaterFigures({
     state.setPointCelsius !== null ? `set to ${formatCelsius(state.setPointCelsius)}` : null,
   ].filter((part) => part !== null)
 
-  const isOld = state.isStale || ageSeconds > STALE_AFTER_SECONDS
-  const showMode = MODE_LABEL[specialMode.mode] !== undefined && specialMode.end !== null
+  const showMode = mode !== null && specialMode.end !== null
 
   return (
     <div className="space-y-4">
@@ -161,7 +153,7 @@ function HeaterFigures({
 
       {showMode && (
         <p className="text-sm">
-          {MODE_LABEL[specialMode.mode]} until {formatOsloDateTime(specialMode.end!)}
+          {mode} until {formatOsloDateTime(specialMode.end!)}
         </p>
       )}
 
