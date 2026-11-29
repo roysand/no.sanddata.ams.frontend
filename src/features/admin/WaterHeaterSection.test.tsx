@@ -1,6 +1,6 @@
 import { screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { delay, http, HttpResponse } from 'msw'
+import { http, HttpResponse } from 'msw'
 import { server } from '../../test/server'
 import { renderWithQuery } from '../../test/render'
 import type { AdminLocation } from '../locations'
@@ -94,9 +94,12 @@ describe('WaterHeaterSection', () => {
 
   it('shows the check with OSO, then the connected heater', async () => {
     const user = userEvent.setup()
+    // The answer waits until the test has seen the check, so a slow machine can't skip past it.
+    let answer = () => {}
+    const answered = new Promise<void>((resolve) => (answer = resolve))
     const { bodies } = setup({
       put: async () => {
-        await delay(50)
+        await answered
         return HttpResponse.json(CONNECTED)
       },
     })
@@ -106,6 +109,7 @@ describe('WaterHeaterSection', () => {
 
     expect(await screen.findByRole('button', { name: 'Checking with OSO…' })).toBeDisabled()
     expect(screen.getByRole('button', { name: 'Cancel' })).toBeDisabled()
+    answer()
     expect(await screen.findByText('Connected')).toBeInTheDocument()
     expect(screen.getByText('4b8814…49499d')).toBeInTheDocument()
     expect(screen.getByText(/20\.11\.2026/)).toBeInTheDocument()
