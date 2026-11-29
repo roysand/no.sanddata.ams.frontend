@@ -8,6 +8,7 @@ import { server } from '../../test/server'
 import { AllWaterHeatersPage } from './AllWaterHeatersPage'
 import { withWaterHeater, november2026Estimate } from '../../test/bills'
 import { answer, hotWaterDay } from '../../test/hotWater'
+import { heaterPart, hourlyDay, serveElectricity } from '../../test/heaterElectricity'
 import { dayStart } from './periods'
 import { osloMonth, osloToday } from './format'
 import type { WaterHeaterState, WaterHeaterPart } from './types'
@@ -350,6 +351,65 @@ describe('AllWaterHeatersPage', () => {
       const card = await screen.findByRole('region', { name: 'Hot water used' })
 
       expect(await within(card).findByText('No hot water recorded yet today.')).toBeInTheDocument()
+    })
+  })
+  describe('electricity used (spec 022)', () => {
+    const todayDate = osloToday()
+    const hours = (locationId: string) =>
+      locationId === 'l1'
+        ? hourlyDay(todayDate, { 0: heaterPart(3, 6) })
+        : hourlyDay(todayDate, { 0: heaterPart(1, 2), 1: heaterPart(2, 4) })
+
+    async function openElectricity() {
+      const user = userEvent.setup()
+      renderPage()
+      await user.click(await screen.findByRole('button', { name: 'Electricity' }))
+      return { user, card: await screen.findByRole('region', { name: 'Electricity used' }) }
+    }
+
+    it('stacks the heaters in kWh with their sum, a legend and a figure naming each heater', async () => {
+      serve()
+      server.use(...serveElectricity({ hourly: hours }).handlers)
+      const { card } = await openElectricity()
+
+      expect(await within(card).findByText('6 kWh · 12,00 kr')).toBeInTheDocument()
+      const legend = within(card).getByRole('list', { name: 'Heaters in the chart' })
+      expect(within(legend).getByText('Hjemme')).toBeInTheDocument()
+      expect(within(legend).getByText('Hytta')).toBeInTheDocument()
+      expect(
+        within(card).getByRole('figure', { name: /6 kWh in total, Hjemme 3 kWh, Hytta 3 kWh/ }),
+      ).toBeInTheDocument()
+      expect(localStorage.getItem('ams.heaterChart')).toBe('electricity')
+    })
+
+    it('names the heater whose electricity is missing, draws the other and leaves it out of the total', async () => {
+      serve()
+      server.use(
+        ...serveElectricity({
+          hourly: (id) =>
+            id === 'l1' ? hours(id) : HttpResponse.json({ title: 'Down' }, { status: 502 }),
+        }).handlers,
+      )
+      const { card } = await openElectricity()
+
+      expect(
+        await within(card).findByText("Hytta's electricity can't be shown right now."),
+      ).toBeInTheDocument()
+      expect(within(card).getByText('3 kWh · 6,00 kr')).toBeInTheDocument()
+      expect(within(card).getByText('Without Hytta')).toBeInTheDocument()
+    })
+
+    it('asks every heater for the period the user picks', async () => {
+      serve()
+      const electric = serveElectricity({ hourly: hours })
+      server.use(...electric.handlers)
+      const { user, card } = await openElectricity()
+      await within(card).findByText('6 kWh · 12,00 kr')
+
+      await user.click(within(card).getByRole('button', { name: 'Week' }))
+      await within(card).findByText(/No water heating recorded this week/)
+      const week = electric.asked.filter((ask) => ask.kind === 'daily')
+      expect(week.map((ask) => ask.locationId).sort()).toEqual(['l1', 'l2'])
     })
   })
 })
