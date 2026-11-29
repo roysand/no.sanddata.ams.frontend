@@ -1,14 +1,18 @@
-import { Outlet } from 'react-router-dom'
+import { Outlet, useLocation } from 'react-router-dom'
 import { KeyReminderBanner } from '../features/admin/KeyReminderBanner'
 import { WarningBanner } from '../features/dashboard'
-import { useSelectedLocation } from '../features/locations'
+import { heaterLocations, useSelectedLocation } from '../features/locations'
 import { Header } from './Header'
 import { TabBar } from './TabBar'
 
 export function AppLayout() {
   const { active, hasMultiple, select, selected } = useSelectedLocation()
   // From the location list, which is loaded first anyway, so the Heater and Car tabs appear with the others.
-  const hasWaterHeater = selected?.hasWaterHeater === true
+  const { pathname } = useLocation()
+  // All heaters (spec 021) is a Heater tab page too, even when the selected location has no heater.
+  const hasWaterHeater =
+    selected?.hasWaterHeater === true ||
+    (pathname === '/water-heater/all' && heaterLocations(active).length > 0)
   const hasEvCharger = selected?.hasEvCharger === true
 
   return (

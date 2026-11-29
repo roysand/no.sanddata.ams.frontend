@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import {
+  combineEnergy,
+  kwhAndCost,
   monthToNow,
   elapsedMinutes,
   isPartlyMeasured,
@@ -151,5 +153,70 @@ describe('monthToNow', () => {
 
   it('is null when neither has a part, never zeros', () => {
     expect(monthToNow(null, [{ hourStart: '2026-11-20T08:00:00Z', waterHeater: null }])).toBeNull()
+  })
+})
+
+describe('combineEnergy', () => {
+  const part = (kwh: number, cost: number | null): WaterHeaterPart => ({
+    kwh,
+    cost,
+    sampledMinutes: 60,
+    capped: false,
+  })
+
+  it('adds up the kWh and the cost of the heaters', () => {
+    const total = combineEnergy([
+      { name: 'Hjemme', part: part(9.1, 13.1), failed: false },
+      { name: 'Hytta', part: part(3.3, 5.2), failed: false },
+    ])
+
+    expect(total.kwh).toBeCloseTo(12.4)
+    expect(total.cost).toBeCloseTo(18.3)
+    expect(total.withoutCost).toEqual([])
+    expect(total.failed).toEqual([])
+  })
+
+  it('counts a heater with no measurements as zero', () => {
+    const total = combineEnergy([
+      { name: 'Hjemme', part: part(2, 3), failed: false },
+      { name: 'Hytta', part: null, failed: false },
+    ])
+
+    expect(total).toEqual({ kwh: 2, cost: 3, withoutCost: [], failed: [] })
+  })
+
+  it('leaves a failed heater out and names it', () => {
+    const total = combineEnergy([
+      { name: 'Hjemme', part: part(2, 3), failed: false },
+      { name: 'Hytta', part: part(50, 90), failed: true },
+    ])
+
+    expect(total).toEqual({ kwh: 2, cost: 3, withoutCost: [], failed: ['Hytta'] })
+  })
+
+  it('keeps the kWh of a heater without a cost and names it', () => {
+    const total = combineEnergy([
+      { name: 'Hjemme', part: part(2, 3), failed: false },
+      { name: 'Hytta', part: part(4, null), failed: false },
+    ])
+
+    expect(total).toEqual({ kwh: 6, cost: 3, withoutCost: ['Hytta'], failed: [] })
+  })
+
+  it('has no cost when no heater has one', () => {
+    const total = combineEnergy([
+      { name: 'Hjemme', part: part(2, null), failed: false },
+      { name: 'Hytta', part: null, failed: false },
+    ])
+
+    expect(total.cost).toBeNull()
+    expect(total.kwh).toBe(2)
+  })
+})
+
+describe('kwhAndCost', () => {
+  it('shows the kWh alone when the cost is unknown', () => {
+    expect(kwhAndCost({ kwh: 2, cost: null })).toBe('2 kWh')
+    expect(kwhAndCost({ kwh: 2, cost: 3 })).toContain('·')
   })
 })

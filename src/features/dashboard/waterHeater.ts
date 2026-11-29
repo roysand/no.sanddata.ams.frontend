@@ -1,3 +1,4 @@
+import { formatKwh, formatNok } from './format'
 import { addDays, dayStart } from './periods'
 import type { WaterHeaterBillPart, WaterHeaterPart } from './types'
 
@@ -71,4 +72,45 @@ export function monthToNow(
   const part = sumParts([bill, ...later.map((hour) => hour.waterHeater)])
   if (!part) return null
   return { ...part, firstHourUtc: bill?.firstHourUtc ?? later[0].hourStart }
+}
+
+/** "12,4 kWh · 18,30 kr", or the kWh alone when the cost is unknown. */
+export const kwhAndCost = (part: { kwh: number; cost: number | null }) =>
+  part.cost === null ? formatKwh(part.kwh) : `${formatKwh(part.kwh)} · ${formatNok(part.cost)}`
+
+export interface HeaterEnergy {
+  name: string
+  /** Null when the heater has no measurements yet. */
+  part: WaterHeaterPart | null
+  /** The heater's energy couldn't be loaded; it is left out of the sums. */
+  failed: boolean
+}
+
+export interface CombinedEnergy {
+  kwh: number
+  /** Null when no heater has a cost. */
+  cost: number | null
+  /** Names of the heaters with kWh but no cost, left out of `cost`. */
+  withoutCost: string[]
+  /** Names of the heaters that couldn't load, left out of both. */
+  failed: string[]
+}
+
+/**
+ * The energy of several heaters added up (spec 021): the kWh of the heaters that loaded (no measurements count as 0),
+ * and the cost of those that have one. Each heater's cost is the one its own page shows, so every location's prices,
+ * Norgespris included, are already in it; nothing is recalculated here.
+ */
+export function combineEnergy(heaters: HeaterEnergy[]): CombinedEnergy {
+  const loaded = heaters.filter((heater) => !heater.failed)
+  const measured = loaded.flatMap((heater) =>
+    heater.part ? [{ name: heater.name, ...heater.part }] : [],
+  )
+  const costed = measured.filter((heater) => heater.cost !== null)
+  return {
+    kwh: measured.reduce((sum, heater) => sum + heater.kwh, 0),
+    cost: costed.length > 0 ? costed.reduce((sum, heater) => sum + (heater.cost ?? 0), 0) : null,
+    withoutCost: measured.filter((heater) => heater.cost === null).map((heater) => heater.name),
+    failed: heaters.filter((heater) => heater.failed).map((heater) => heater.name),
+  }
 }

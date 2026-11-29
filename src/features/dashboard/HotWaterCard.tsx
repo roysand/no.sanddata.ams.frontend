@@ -1,42 +1,25 @@
-import { useState } from 'react'
-import { ChevronLeft, ChevronRight } from 'lucide-react'
 import { Bar, BarChart, CartesianGrid, XAxis, YAxis } from 'recharts'
-import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { ChartContainer, ChartTooltip, type ChartConfig } from '@/components/ui/chart'
-import { Segmented } from '@/components/ui/segmented'
 import { Skeleton } from '@/components/ui/skeleton'
-import { formatLitres, hotWaterRows, hotWaterView, type HotWaterRow } from './hotWater'
+import { formatLitres, HOT_WATER_NOTE, hotWaterRows, type HotWaterRow } from './hotWater'
+import { HotWaterPeriodControls } from './HotWaterPeriodControls'
+import { TICK_EVERY, useHotWaterPeriod } from './useHotWaterPeriod'
 import { useHotWater } from './hooks'
 import type { HotWaterPeriod } from './types'
-
-const PERIODS: { value: HotWaterPeriod; label: string }[] = [
-  { value: 'day', label: 'Day' },
-  { value: 'week', label: 'Week' },
-  { value: 'month', label: 'Month' },
-  { value: 'year', label: 'Year' },
-]
-
-/** A label on every n-th bar: every 3 hours, every day of a week, every 5 days of a month, every month. */
-const TICK_EVERY: Record<HotWaterPeriod, number> = { day: 3, week: 1, month: 5, year: 1 }
 
 const chartConfig = {
   litresFull: { label: 'Hot water', color: 'var(--water-heater)' },
   litresPartial: { label: 'Partly recorded', color: 'var(--water-heater)' },
 } satisfies ChartConfig
 
-const NOTE =
-  "Litres of water at 40 °C (V40), worked out from the tank's hot water. Small draws, such as a hand wash, are counted, so the total can be higher than the OSO app's."
-
 /**
  * The hot water used, as the OSO app's "Consumption (V40)" chart (spec 018): a bar per hour, day or month of the
  * chosen period, its total, and the arrows to step back. Gaps stay gaps; partly recorded parts are paler.
  */
 export function HotWaterCard({ locationId }: { locationId: string }) {
-  const [period, setPeriod] = useState<HotWaterPeriod>('day')
-  const [offset, setOffset] = useState(0)
-  const now = new Date()
-  const view = hotWaterView(period, offset, now)
+  const periodState = useHotWaterPeriod()
+  const { period, offset, view, now } = periodState
   const { data, error, isLoading, isPlaceholderData } = useHotWater(
     locationId,
     period,
@@ -44,44 +27,10 @@ export function HotWaterCard({ locationId }: { locationId: string }) {
     offset === 0,
   )
 
-  const choose = (next: HotWaterPeriod) => {
-    setPeriod(next)
-    setOffset(0)
-  }
-
   const header = (
     <CardHeader>
       <CardTitle className="text-base font-extrabold">Hot water used</CardTitle>
-      <Segmented
-        className="mt-3"
-        label="Period"
-        value={period}
-        onChange={choose}
-        options={PERIODS}
-      />
-      <div className="mt-3 flex items-center justify-between gap-2">
-        <Button
-          variant="ghost"
-          size="icon"
-          aria-label={`Previous ${period}`}
-          disabled={!view.canGoBack || isPlaceholderData}
-          onClick={() => setOffset(offset - 1)}
-        >
-          <ChevronLeft />
-        </Button>
-        <span className="text-sm font-semibold" aria-live="polite">
-          {view.title}
-        </span>
-        <Button
-          variant="ghost"
-          size="icon"
-          aria-label={`Next ${period}`}
-          disabled={offset === 0}
-          onClick={() => setOffset(offset + 1)}
-        >
-          <ChevronRight />
-        </Button>
-      </div>
+      <HotWaterPeriodControls state={periodState} busy={isPlaceholderData} />
     </CardHeader>
   )
 
@@ -124,7 +73,7 @@ export function HotWaterCard({ locationId }: { locationId: string }) {
         {header}
         <CardContent className="space-y-3">
           {body}
-          <p className="text-xs text-muted-foreground">{NOTE}</p>
+          <p className="text-xs text-muted-foreground">{HOT_WATER_NOTE}</p>
         </CardContent>
       </Card>
     </section>

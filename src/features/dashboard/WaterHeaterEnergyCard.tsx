@@ -1,16 +1,13 @@
 import type { ReactNode } from 'react'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Skeleton } from '@/components/ui/skeleton'
-import { formatKwh, formatNok, formatOsloDate, osloMonth } from './format'
+import { formatOsloDate, osloMonth } from './format'
 import { useMonthlyBill, useTodayHourlyCost } from './hooks'
 import { dayStart } from './periods'
-import { monthToNow, shareOf, sumParts } from './waterHeater'
+import { kwhAndCost, monthToNow, shareOf, sumParts } from './waterHeater'
 import type { WaterHeaterPart } from './types'
 
 const NO_DATA = 'No measurements yet'
-
-const kwhAndCost = (part: WaterHeaterPart) =>
-  part.cost === null ? formatKwh(part.kwh) : `${formatKwh(part.kwh)} · ${formatNok(part.cost)}`
 
 /**
  * How much energy and money water heating took today and this month (API spec 012). Today is the sum of today's hourly

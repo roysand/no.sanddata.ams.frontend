@@ -19,6 +19,10 @@ body {
   --color-usage: var(--usage);
   --color-usage-ghost: var(--usage-ghost);
   --color-water-heater: var(--water-heater);
+  --color-heater-1: var(--heater-1);
+  --color-heater-2: var(--heater-2);
+  --color-heater-3: var(--heater-3);
+  --color-heater-4: var(--heater-4);
   --color-ev-charger: var(--ev-charger);
   --color-peak-average: var(--peak-average);
   --color-norgespris: var(--norgespris);
@@ -107,6 +111,11 @@ body {
   --usage-ghost: oklch(0.65 0.02 262);
   /* water heating inside the usage chart: warm, apart from the blue usage in hue and lightness */
   --water-heater: oklch(0.68 0.16 45);
+  /* one colour per heater on the All heaters view: orange like the heater, then teal, violet-pink and olive */
+  --heater-1: oklch(0.68 0.16 45);
+  --heater-2: oklch(0.58 0.11 200);
+  --heater-3: oklch(0.58 0.19 340);
+  --heater-4: oklch(0.58 0.12 115);
   /* car charging inside the usage chart: violet, apart from the blue usage and the orange water heating */
   --ev-charger: oklch(0.6 0.18 305);
   /* the average line on the tariff peaks chart */
@@ -156,6 +165,10 @@ body {
   --usage: oklch(0.75 0.14 262);
   --usage-ghost: oklch(0.55 0.03 262);
   --water-heater: oklch(0.75 0.13 45);
+  --heater-1: oklch(0.75 0.13 45);
+  --heater-2: oklch(0.76 0.11 200);
+  --heater-3: oklch(0.76 0.14 340);
+  --heater-4: oklch(0.78 0.13 115);
   --ev-charger: oklch(0.72 0.15 305);
   --peak-average: oklch(0.8 0.16 148);
   --norgespris: oklch(1 0 0);

@@ -71,6 +71,7 @@ function renderLayout(
             <Route element={<AppLayout />}>
               <Route path="/" element={<p>Now page</p>} />
               <Route path="/history" element={<p>History page</p>} />
+              <Route path="/water-heater/all" element={<p>All heaters page</p>} />
             </Route>
           </Routes>
         </MemoryRouter>
@@ -86,6 +87,18 @@ describe('AppLayout', () => {
 
     expect(await screen.findByRole('link', { name: /Heater/ })).toBeInTheDocument()
     expect(heaterReads.count).toBe(0)
+  })
+
+  it('keeps the Heater tab, highlighted, on All heaters even when the selected location has no heater', async () => {
+    const flat = { ...home(false), id: 'l3', name: 'Leilighet' }
+    renderLayout([flat, { ...home(true), id: 'l2' }, { ...home(true), id: 'l4' }], ['User'], {
+      selectedId: 'l3',
+      path: '/water-heater/all',
+    })
+
+    const tab = await screen.findByRole('link', { name: /Heater/ })
+    expect(tab).toHaveAttribute('href', '/water-heater')
+    expect(tab).toHaveAttribute('aria-current', 'page')
   })
 
   it('has no Heater tab for a location without one', async () => {
