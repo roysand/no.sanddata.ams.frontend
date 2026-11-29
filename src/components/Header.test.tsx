@@ -125,19 +125,25 @@ describe('Header', () => {
     expect(screen.getByRole('button', { name: /Theme: light/ })).toBeInTheDocument()
   })
 
-  it('links the location name to the overview only when the user has several active locations', async () => {
+  it('switches location from a dropdown when the user has several active locations', async () => {
+    const user = userEvent.setup()
     renderHeader(['User'], [location('l1', 'Home'), location('l2', 'Cabin')])
 
-    expect(await screen.findByRole('link', { name: /Home.*Switch location/ })).toHaveAttribute(
-      'href',
-      '/locations',
-    )
+    await user.click(await screen.findByRole('button', { name: /Home.*Switch location/ }))
+    const menu = await screen.findByRole('menu')
+    expect(within(menu).getByRole('menuitemradio', { name: 'Home' })).toBeChecked()
+    expect(within(menu).getByRole('menuitem', { name: 'All locations' })).toBeInTheDocument()
+
+    await user.click(within(menu).getByRole('menuitemradio', { name: 'Cabin' }))
+
+    expect(await screen.findByRole('button', { name: /Cabin.*Switch location/ })).toBeInTheDocument()
+    expect(localStorage.getItem('ams.selectedLocation')).toBe('l2')
   })
 
   it('shows a single location as plain text, without a switcher', async () => {
     renderHeader(['User'], [location('l1', 'Home'), location('l2', 'Cabin', false)])
 
     expect(await screen.findByText('Home')).toBeInTheDocument()
-    expect(screen.queryByRole('link', { name: /Switch location/ })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /Switch location/ })).not.toBeInTheDocument()
   })
 })
