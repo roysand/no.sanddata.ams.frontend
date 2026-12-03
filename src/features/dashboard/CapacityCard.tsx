@@ -6,7 +6,7 @@ import { ChevronLeft, ChevronRight } from 'lucide-react'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
-import { ChartContainer, type ChartConfig } from '@/components/ui/chart'
+import { ChartContainer, ChartTooltip, type ChartConfig } from '@/components/ui/chart'
 import { Skeleton } from '@/components/ui/skeleton'
 import { useAuth } from '../auth/useAuth'
 import { averageLabel, isVatExempt, peakAxis, peakLabel, stepLabel } from './capacity'
@@ -19,6 +19,8 @@ import {
   formatNok,
   osloMonth,
 } from './format'
+import { ChartTip } from './ChartTip'
+import { tipRow } from './tipRow'
 import { useCapacityCharge } from './hooks'
 import type { CapacityCharge, CapacityPeak } from './types'
 
@@ -165,6 +167,20 @@ function PeaksChart({ charge }: { charge: CapacityCharge }) {
             axisLine={{ stroke: 'var(--muted-foreground)' }}
             width={48}
             tickFormatter={(value: number) => `${value} kW`}
+          />
+          <ChartTooltip
+            cursor={{ fill: 'var(--muted)' }}
+            content={({ active, payload }) => {
+              const row = tipRow<(typeof rows)[number]>(payload)
+              if (!active || !row) return null
+              return (
+                <ChartTip
+                  title={`${row.day} at ${row.clock}`}
+                  value={formatKw(row.kw)}
+                  details={['The highest hour of the day']}
+                />
+              )
+            }}
           />
           <Bar
             dataKey="kw"

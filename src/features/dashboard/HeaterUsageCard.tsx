@@ -6,6 +6,7 @@ import { formatLitres, HOT_WATER_NOTE, hotWaterRows, type HotWaterRow } from './
 import { HotWaterPeriodControls } from './HotWaterPeriodControls'
 import { TICK_EVERY, useHotWaterPeriod, type HotWaterPeriodState } from './useHotWaterPeriod'
 import { ChartSwitch } from './ChartSwitch'
+import { ChartTip } from './ChartTip'
 import { useHeaterChart, type HeaterChart } from './heaterChart'
 import { useDayPrices, useHeaterElectricity, useHotWater } from './hooks'
 import {
@@ -173,15 +174,15 @@ function HotWaterChart({
               const row = rows.find((r) => r.key === label)
               if (!active || !row || row.litres === null) return null
               return (
-                <div className="rounded-lg border bg-background px-2.5 py-1.5 text-xs shadow-xl">
-                  <p className="font-medium">{row.span}</p>
-                  <p className="tabular-nums">{formatLitres(row.litres)}</p>
-                  {row.partial && row.sampledShare !== null && (
-                    <p className="text-muted-foreground">
-                      Recorded {Math.round(row.sampledShare * 100)} % of the time
-                    </p>
-                  )}
-                </div>
+                <ChartTip
+                  title={row.span}
+                  value={formatLitres(row.litres)}
+                  details={[
+                    row.partial &&
+                      row.sampledShare !== null &&
+                      `Recorded ${Math.round(row.sampledShare * 100)} % of the time`,
+                  ]}
+                />
               )
             }}
           />
@@ -365,29 +366,22 @@ function ElectricityChart({
               if (!active || !row) return null
               // A part still to come has nothing to say.
               if (row.kwh === null && Date.parse(row.key) > now.getTime()) return null
+              if (row.kwh === null) return <ChartTip title={row.span} details={['Not measured']} />
               return (
-                <div className="rounded-lg border bg-background px-2.5 py-1.5 text-xs shadow-xl">
-                  <p className="font-medium">{row.span}</p>
-                  {row.kwh === null ? (
-                    <p className="text-muted-foreground">Not measured</p>
-                  ) : (
-                    <>
-                      <p className="tabular-nums">
-                        {row.cost === null
-                          ? formatKwh(row.kwh)
-                          : `${formatKwh(row.kwh)} · ${formatNok(row.cost)}`}
-                      </p>
-                      {period === 'day' && hasLevels && (
-                        <p className="text-muted-foreground">
-                          {row.level ? `${LEVEL_LABEL[row.level]} hour` : 'No price'}
-                        </p>
-                      )}
-                      {row.capped && (
-                        <p className="text-muted-foreground">Capped at the meter&apos;s reading</p>
-                      )}
-                    </>
-                  )}
-                </div>
+                <ChartTip
+                  title={row.span}
+                  value={
+                    row.cost === null
+                      ? formatKwh(row.kwh)
+                      : `${formatKwh(row.kwh)} · ${formatNok(row.cost)}`
+                  }
+                  details={[
+                    period === 'day' &&
+                      hasLevels &&
+                      (row.level ? `${LEVEL_LABEL[row.level]} hour` : 'No price'),
+                    row.capped && "Capped at the meter's reading",
+                  ]}
+                />
               )
             }}
           />

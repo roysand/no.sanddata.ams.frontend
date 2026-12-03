@@ -1,7 +1,9 @@
 import { useState } from 'react'
 import { Bar, BarChart, Cell, ReferenceLine, XAxis, YAxis } from 'recharts'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
-import { ChartContainer, type ChartConfig } from '@/components/ui/chart'
+import { ChartContainer, ChartTooltip, type ChartConfig } from '@/components/ui/chart'
+import { ChartTip } from './ChartTip'
+import { tipRow } from './tipRow'
 import { Skeleton } from '@/components/ui/skeleton'
 import { useCurrentHourCost, useDayPrices } from './hooks'
 import { formatClock, formatRate, lastOsloDays } from './format'
@@ -17,11 +19,25 @@ const LEVEL_TEXT: Record<PriceLevel, string> = {
 }
 
 /** How an hour's spot price compares with the flat Norgespris rate. */
-function againstNorgespris(rate: number, norgesRate: number | null): string {
+function norgesprisText(rate: number, norgesRate: number | null): string {
   if (norgesRate === null) return ''
-  if (Math.abs(rate - norgesRate) < 0.005) return ' · same as Norgespris'
-  return rate < norgesRate ? ' · below Norgespris' : ' · above Norgespris'
+  if (Math.abs(rate - norgesRate) < 0.005) return 'same as Norgespris'
+  return rate < norgesRate ? 'below Norgespris' : 'above Norgespris'
 }
+
+function againstNorgespris(rate: number, norgesRate: number | null): string {
+  const text = norgesprisText(rate, norgesRate)
+  return text ? ` · ${text}` : ''
+}
+
+const LEVEL_LABEL: Record<PriceLevel, string> = {
+  cheap: 'Cheap',
+  normal: 'Normal',
+  expensive: 'Expensive',
+}
+
+const HOUR_MS = 3_600_000
+const capitalise = (text: string) => text.charAt(0).toUpperCase() + text.slice(1)
 
 const axisRate = new Intl.NumberFormat('nb-NO', {
   minimumFractionDigits: 2,
@@ -164,6 +180,27 @@ export function PriceTimeline({ locationId }: { locationId: string }) {
               tickLine={false}
               axisLine={false}
               tickFormatter={(value: number) => axisRate.format(value)}
+            />
+            <ChartTooltip
+              cursor={{ fill: 'var(--muted)' }}
+              content={({ active, payload }) => {
+                const row = tipRow<(typeof rows)[number]>(payload)
+                if (!active || !row) return null
+                const { hour } = row
+                const end = new Date(new Date(hour.hourStart).getTime() + HOUR_MS).toISOString()
+                return (
+                  <ChartTip
+                    title={`${row.tomorrow ? 'Tomorrow ' : ''}${formatClock(hour.hourStart)}–${formatClock(end)}`}
+                    value={hour.rate === null ? 'Price not available yet' : formatRate(hour.rate)}
+                    details={[
+                      hour.level && `${LEVEL_LABEL[hour.level]} hour`,
+                      hour.isBest && 'Best hour',
+                      hour.rate !== null && capitalise(norgesprisText(hour.rate, norgesRate)),
+                      hour.isCurrent && 'Now',
+                    ]}
+                  />
+                )
+              }}
             />
             {hasTomorrow && (
               <ReferenceLine

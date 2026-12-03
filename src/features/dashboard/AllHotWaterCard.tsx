@@ -16,6 +16,7 @@ import { HotWaterPeriodControls } from './HotWaterPeriodControls'
 import { useHeaterElectricityForAll, useHotWaterForAll } from './hooks'
 import { TICK_EVERY, useHotWaterPeriod, type HotWaterPeriodState } from './useHotWaterPeriod'
 import { ChartSwitch } from './ChartSwitch'
+import { ChartTip } from './ChartTip'
 import { useHeaterChart, type HeaterChart } from './heaterChart'
 import {
   electricityRows,
@@ -217,27 +218,21 @@ function StackedChart({
               const row = rows.find((r) => r.key === label)
               if (!active || !row || row.litres === null) return null
               return (
-                <div className="rounded-lg border bg-background px-2.5 py-1.5 text-xs shadow-xl">
-                  <p className="font-medium">{row.span}</p>
-                  {row.perHeater.map((heater, i) =>
-                    heater.litres === null ? null : (
-                      <p key={heater.name} className="flex items-center gap-1.5 tabular-nums">
-                        <span
-                          aria-hidden="true"
-                          className="size-2 rounded-sm"
-                          style={{ backgroundColor: heaterColor(i) }}
-                        />
-                        {heater.name} {formatLitres(heater.litres)}
-                        {heater.partial && (
-                          <span className="text-muted-foreground"> · partly recorded</span>
-                        )}
-                      </p>
-                    ),
+                <ChartTip
+                  title={row.span}
+                  series={row.perHeater.flatMap((heater, i) =>
+                    heater.litres === null
+                      ? []
+                      : [
+                          {
+                            color: heaterColor(i),
+                            text: `${heater.name} ${formatLitres(heater.litres)}`,
+                            note: heater.partial ? '· partly recorded' : undefined,
+                          },
+                        ],
                   )}
-                  <p className="mt-0.5 font-medium tabular-nums">
-                    Total {formatLitres(row.litres)}
-                  </p>
-                </div>
+                  total={formatLitres(row.litres)}
+                />
               )
             }}
           />
@@ -433,29 +428,20 @@ function StackedElectricityChart({
               if (!active || !row) return null
               if (row.kwh === null && Date.parse(row.key) > now.getTime()) return null
               return (
-                <div className="rounded-lg border bg-background px-2.5 py-1.5 text-xs shadow-xl">
-                  <p className="font-medium">{row.span}</p>
-                  {row.perHeater.map((heater, i) => (
-                    <p key={heater.name} className="flex items-center gap-1.5 tabular-nums">
-                      <span
-                        aria-hidden="true"
-                        className="size-2 rounded-sm"
-                        style={{ backgroundColor: heaterColor(i) }}
-                      />
-                      {heater.name}{' '}
-                      {heater.kwh === null ? (
-                        <span className="text-muted-foreground">not measured</span>
-                      ) : heater.cost === null ? (
-                        formatKwh(heater.kwh)
-                      ) : (
-                        `${formatKwh(heater.kwh)} · ${formatNok(heater.cost)}`
-                      )}
-                    </p>
-                  ))}
-                  {row.kwh !== null && (
-                    <p className="mt-0.5 font-medium tabular-nums">Total {formatKwh(row.kwh)}</p>
-                  )}
-                </div>
+                <ChartTip
+                  title={row.span}
+                  series={row.perHeater.map((heater, i) => ({
+                    color: heaterColor(i),
+                    text:
+                      heater.kwh === null
+                        ? heater.name
+                        : heater.cost === null
+                          ? `${heater.name} ${formatKwh(heater.kwh)}`
+                          : `${heater.name} ${formatKwh(heater.kwh)} · ${formatNok(heater.cost)}`,
+                    note: heater.kwh === null ? 'not measured' : undefined,
+                  }))}
+                  total={row.kwh === null ? undefined : formatKwh(row.kwh)}
+                />
               )
             }}
           />

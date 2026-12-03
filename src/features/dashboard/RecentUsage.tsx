@@ -1,9 +1,11 @@
 import { useState } from 'react'
 import { Area, CartesianGrid, ComposedChart, Line, XAxis, YAxis } from 'recharts'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
-import { ChartContainer, type ChartConfig } from '@/components/ui/chart'
+import { ChartContainer, ChartTooltip, type ChartConfig } from '@/components/ui/chart'
 import { Skeleton } from '@/components/ui/skeleton'
 import { isolatedDot } from './chartDots'
+import { ChartTip } from './ChartTip'
+import { tipRow } from './tipRow'
 import { formatClock, formatNok } from './format'
 import { isAboveCap } from './cap'
 import { useRecentUsage, useRecentWaterHeater } from './hooks'
@@ -176,6 +178,30 @@ export function RecentUsage({
               axisLine={false}
               width={36}
               tickFormatter={(value: number) => String(Math.round(value * 10) / 10)}
+            />
+            <ChartTooltip
+              cursor={{ stroke: 'var(--muted-foreground)' }}
+              content={({ active: hovered, payload }) => {
+                const point = tipRow<(typeof rows)[number]>(payload)
+                if (!hovered || !point) return null
+                if (point.current === null && point.previous === null) return null
+                return (
+                  <ChartTip
+                    title={point.label}
+                    value={
+                      point.current === null ? 'No reading' : `${kwh.format(point.current)} kW`
+                    }
+                    details={[
+                      point.heater !== null &&
+                        `Water heating ${kwh.format(point.heater)} kW${point.partly ? ' (partly measured)' : ''}`,
+                      point.heater !== null && `Everything else ${kwh.format(point.rest ?? 0)} kW`,
+                      usage.hasPrevious &&
+                        point.previous !== null &&
+                        `Yesterday ${kwh.format(point.previous)} kW`,
+                    ]}
+                  />
+                )
+              }}
             />
             <Line
               dataKey="previous"
