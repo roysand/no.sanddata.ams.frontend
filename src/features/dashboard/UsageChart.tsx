@@ -3,7 +3,7 @@ import { ChevronLeft, ChevronRight } from 'lucide-react'
 import { Area, Bar, CartesianGrid, ComposedChart, LabelList, Line, XAxis, YAxis } from 'recharts'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
-import { ChartContainer, type ChartConfig } from '@/components/ui/chart'
+import { ChartContainer, ChartTooltip, type ChartConfig } from '@/components/ui/chart'
 import { Segmented } from '@/components/ui/segmented'
 import { Skeleton } from '@/components/ui/skeleton'
 import { usePeriodData } from './hooks'
@@ -11,6 +11,8 @@ import { formatNok } from './format'
 import { periodPlan, type Period, type Unit } from './periods'
 import { buildUsageSeries, carUsageRows, type UsageRow, type UsageSeries } from './series'
 import { isolatedDot } from './chartDots'
+import { ChartTip } from './ChartTip'
+import { tipRow } from './tipRow'
 
 /** Now's chart and the Car tab's remember their period apart (spec 019, FR-005). */
 const STORAGE_KEY = { house: 'ams.chart', car: 'ams.car-chart' } as const
@@ -307,7 +309,8 @@ export function UsageChart({
     )
   }
 
-  const rows = series.points.map((point) => ({
+  const rows = series.points.map((point, index) => ({
+    index,
     label: point.label,
     current: point.current,
     previous: point.previous,
@@ -412,6 +415,31 @@ export function UsageChart({
                 axisLine={false}
                 width={40}
                 tickFormatter={(value: number) => String(Math.round(value * 10) / 10)}
+              />
+              <ChartTooltip
+                cursor={bars ? { fill: 'var(--muted)' } : { stroke: 'var(--muted-foreground)' }}
+                content={({ active: hovered, payload }) => {
+                  const index = tipRow<{ index: number }>(payload)?.index
+                  const point = index === undefined ? undefined : series.points[index]
+                  if (!hovered || !point || index === undefined) return null
+                  // An hour still to come has nothing to say.
+                  if (point.current === null && point.previous === null) return null
+                  const next = series.points[index + 1]?.label ?? '00'
+                  return (
+                    <ChartTip
+                      title={period === 'day' ? `${point.label}:00–${next}:00` : point.label}
+                      value={point.current === null ? 'No data yet' : format(unit, point.current)}
+                      details={[
+                        point.car !== null && `Car charging ${format(unit, point.car)}`,
+                        point.heater !== null &&
+                          `Water heating ${format(unit, point.heater)}${point.partly ? ' (partly measured)' : ''}`,
+                        series.hasPrevious &&
+                          point.previous !== null &&
+                          `${plan.previous.inline} ${format(unit, point.previous)}`,
+                      ]}
+                    />
+                  )
+                }}
               />
               {bars ? (
                 // Daily or monthly totals: the previous period and this period as two bars side

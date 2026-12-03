@@ -1,12 +1,9 @@
 import { Bar, BarChart, CartesianGrid, ReferenceLine, XAxis, YAxis } from 'recharts'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
-import {
-  ChartContainer,
-  ChartTooltip,
-  ChartTooltipContent,
-  type ChartConfig,
-} from '@/components/ui/chart'
+import { ChartContainer, ChartTooltip, type ChartConfig } from '@/components/ui/chart'
 import { Skeleton } from '@/components/ui/skeleton'
+import { ChartTip } from './ChartTip'
+import { tipRow } from './tipRow'
 import { formatClock, formatDay, formatRate } from './format'
 import { useStandby } from './hooks'
 import { formatWatts, STANDBY_DAYS, type Standby } from './standby'
@@ -105,15 +102,13 @@ function QuietHoursChart({ standby }: { standby: Standby }) {
           />
           <ChartTooltip
             cursor={{ fill: 'var(--muted)' }}
-            content={
-              <ChartTooltipContent
-                labelFormatter={(label) => {
-                  const row = rows.find((r) => r.day === label)
-                  return row ? `${row.day} at ${row.clock}` : String(label)
-                }}
-                formatter={(value) => formatWatts(Number(value))}
-              />
-            }
+            content={({ active, payload }) => {
+              const row = tipRow<(typeof rows)[number]>(payload)
+              if (!active || !row) return null
+              return (
+                <ChartTip title={`${row.day} at ${row.clock}`} value={formatWatts(row.watts)} />
+              )
+            }}
           />
           <Bar
             dataKey="watts"
