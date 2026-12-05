@@ -1,8 +1,10 @@
 import { screen, within } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
 import { http, HttpResponse } from 'msw'
 import { server } from '../../test/server'
 import { renderWithQuery } from '../../test/render'
-import { osloDayStartUtc } from './format'
+import { osloDayStartUtc, osloToday } from './format'
+import { addDays, dayStart } from './periods'
 import { PriceTimeline } from './PriceTimeline'
 
 const HOUR = 3_600_000
@@ -54,6 +56,8 @@ function renderTimeline(
 }
 
 describe('PriceTimeline', () => {
+  beforeEach(() => localStorage.clear())
+
   it('says the prices are on spot terms with the grid charge, taxes and VAT', async () => {
     renderTimeline(prices((i) => 0.5 + i * 0.05))
 
@@ -189,5 +193,253 @@ describe('PriceTimeline', () => {
     renderWithQuery(<PriceTimeline locationId="l1" />)
 
     expect(await screen.findByText('Prices not published yet')).toBeInTheDocument()
+  })
+})
+
+interface HistoryOptions {
+  /** The spot rate of a day (yyyy-MM-dd); null leaves it without prices. A month's average is its first day's. */
+  rate: (date: string) => number | null
+  /** The Norgespris rate of a day or month, from the averages. */
+  norges?: (date: string) => number | null
+  /** The hours of a day with a price, when not all of them. */
+  ratedHours?: (date: string) => number
+  /** The price averages answer 400. */
+  averagesFail?: boolean
+}
+
+/**
+ * The day prices (every hour of a day at `rate(date)`, with a cheap night hour and a dear evening hour) and the price
+ * averages for any range, from the same rates. Records the averages asked for.
+ */
+function renderHistory({
+  rate,
+  norges = () => 0.92,
+  ratedHours = () => 24,
+  averagesFail = false,
+}: HistoryOptions) {
+  const asked: { from: string; to: string; granularity: string }[] = []
+  const hourly = (date: string) => {
+    const start = dayStart(date).getTime()
+    return Array.from({ length: 24 }, (_, i) => ({
+      hourStart: new Date(start + i * HOUR).toISOString(),
+      ratePerKwh: 0.5,
+      spotRatePerKwh:
+        rate(date) === null ? null : rate(date)! + (i === 3 ? -0.5 : i === 18 ? 0.5 : 0),
+    }))
+  }
+  const item = (start: string) => {
+    const average = rate(start)
+    return {
+      start,
+      averageSpotRatePerKwh: average,
+      lowest:
+        average === null
+          ? null
+          : { hourStart: hourly(start)[3].hourStart, ratePerKwh: average - 0.5 },
+      highest:
+        average === null
+          ? null
+          : { hourStart: hourly(start)[18].hourStart, ratePerKwh: average + 0.5 },
+      ratedHours: average === null ? 0 : ratedHours(start),
+      hours: 24,
+      averageNorgesprisRatePerKwh: average === null ? null : norges(start),
+    }
+  }
+  server.use(
+    http.get('*/api/electricity-cost/prices', ({ request }) => {
+      const date = new URL(request.url).searchParams.get('date') ?? osloToday()
+      return HttpResponse.json({ date, zone: 'NO1', pricingModel: 'Spot', items: hourly(date) })
+    }),
+    http.get('*/api/electricity-cost/price-averages', ({ request }) => {
+      const params = new URL(request.url).searchParams
+      const [from, to, granularity] = ['from', 'to', 'granularity'].map((key) => params.get(key)!)
+      asked.push({ from, to, granularity })
+      if (averagesFail) return HttpResponse.json({ message: 'Bad range' }, { status: 400 })
+      const starts: string[] = []
+      for (let date = from; date <= to; date = addDays(date, 1)) {
+        if (granularity === 'day') starts.push(date)
+        else if (!starts.includes(`${date.slice(0, 7)}-01`)) starts.push(`${date.slice(0, 7)}-01`)
+      }
+      return HttpResponse.json({
+        from,
+        to,
+        granularity,
+        zone: 'NO1',
+        pricingModel: 'Spot',
+        items: starts.map(item),
+      })
+    }),
+    http.get('*/api/electricity-cost/current', () =>
+      HttpResponse.json({
+        hourStart: new Date().toISOString(),
+        consumptionKwhSoFar: 1,
+        pricingModel: 'Spot',
+        actual: { ratePerKwh: 1, costSoFar: 1 },
+        comparison: { ratePerKwh: 0.92, costSoFar: 1 },
+      }),
+    ),
+  )
+  renderWithQuery(<PriceTimeline locationId="l1" />)
+  return asked
+}
+
+describe('PriceTimeline history', () => {
+  beforeEach(() => localStorage.clear())
+  const today = osloToday()
+  const thisMonth = today.slice(0, 7)
+
+  it('steps back to yesterday and forward again with the arrows', async () => {
+    const user = userEvent.setup()
+    renderHistory({ rate: () => 1 })
+
+    await screen.findByRole('table', { name: 'Price per hour today' })
+    expect(screen.getByRole('button', { name: 'Next day' })).toBeDisabled()
+
+    await user.click(screen.getByRole('button', { name: 'Previous day' }))
+    expect(
+      await screen.findByRole('table', { name: 'Price per hour yesterday' }),
+    ).toBeInTheDocument()
+    expect(screen.getByText('Price by hour')).toBeInTheDocument()
+    expect(screen.getByText(/Best hours yesterday: /)).toBeInTheDocument()
+    expect(screen.getByText('Touch the chart to see values.')).toBeInTheDocument()
+
+    await user.click(screen.getByRole('button', { name: 'Next day' }))
+    expect(await screen.findByRole('table', { name: 'Price per hour today' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Next day' })).toBeDisabled()
+  })
+
+  it("draws an earlier day against that day's Norgespris rate", async () => {
+    const user = userEvent.setup()
+    renderHistory({ rate: () => 1, norges: () => 0.8 })
+
+    await screen.findByRole('table', { name: 'Price per hour today' })
+    expect(screen.getByText(/Norgespris 0,92 kr.kWh/, { selector: 'li' })).toBeInTheDocument()
+
+    await user.click(screen.getByRole('button', { name: 'Previous day' }))
+
+    expect(
+      await screen.findByText(/Norgespris 0,80 kr.kWh/, { selector: 'li' }),
+    ).toBeInTheDocument()
+  })
+
+  it("shows each day's average over the last 7 days in one request on the Week tab", async () => {
+    const user = userEvent.setup()
+    const asked = renderHistory({ rate: (date) => (date === today ? 2 : 1) })
+
+    await user.click(await screen.findByRole('button', { name: 'Week' }))
+
+    const table = await screen.findByRole('table', { name: 'Average price per day' })
+    expect(within(table).getAllByRole('row')).toHaveLength(7)
+    expect(screen.getByText('Average price by day')).toBeInTheDocument()
+    expect(screen.getByText('Last 7 days')).toBeInTheDocument()
+    expect(
+      within(table).getByText(/\(today\) · average 2,00 kr\/kWh · expensive/),
+    ).toBeInTheDocument()
+    expect(within(table).getAllByText(/average 1,00 kr\/kWh · cheap/)).toHaveLength(6)
+    expect(screen.getByText(/below Norgespris in 0 of 7 days/)).toBeInTheDocument()
+    expect(asked).toEqual([{ from: addDays(today, -6), to: today, granularity: 'day' }])
+  })
+
+  it('compares each day with its own Norgespris rate', async () => {
+    localStorage.setItem('ams.prices', 'week')
+    renderHistory({ rate: () => 1, norges: (date) => (date === today ? 1.2 : 0.9) })
+
+    const table = await screen.findByRole('table', { name: 'Average price per day' })
+    expect(within(table).getByText(/\(today\).*below Norgespris/)).toBeInTheDocument()
+    expect(within(table).getAllByText(/above Norgespris/)).toHaveLength(6)
+    expect(screen.getByText(/below Norgespris in 1 of 7 days/)).toBeInTheDocument()
+    expect(screen.getByText('Norgespris 0,90–1,20 kr/kWh')).toBeInTheDocument()
+  })
+
+  it('says when a day has only part of its prices', async () => {
+    localStorage.setItem('ams.prices', 'week')
+    renderHistory({ rate: () => 1, ratedHours: (date) => (date === today ? 14 : 24) })
+
+    const table = await screen.findByRole('table', { name: 'Average price per day' })
+    expect(
+      within(table).getByText(/\(today\) · average 1,00 kr\/kWh · average of 14 of 24 hours/),
+    ).toBeInTheDocument()
+    expect(within(table).getAllByText(/of 24 hours/)).toHaveLength(1)
+  })
+
+  it('remembers the chosen period', async () => {
+    const user = userEvent.setup()
+    renderHistory({ rate: () => 1 })
+
+    await user.click(await screen.findByRole('button', { name: 'Month' }))
+
+    expect(localStorage.getItem('ams.prices')).toBe('month')
+  })
+
+  it('asks for the whole calendar month on the Month tab', async () => {
+    localStorage.setItem('ams.prices', 'month')
+    const asked = renderHistory({ rate: (date) => (date <= today ? 1 : null) })
+
+    await screen.findByRole('table', { name: 'Average price per day' })
+    expect(asked).toHaveLength(1)
+    expect(asked[0]).toMatchObject({ from: `${thisMonth}-01`, granularity: 'day' })
+    expect(asked[0].to.slice(0, 7)).toBe(thisMonth)
+  })
+
+  it("shows each month's average for this year on the Year tab, and steps back a year", async () => {
+    const user = userEvent.setup()
+    const year = Number(today.slice(0, 4))
+    const asked = renderHistory({ rate: (date) => (date.slice(0, 7) <= thisMonth ? 1 : null) })
+
+    await user.click(await screen.findByRole('button', { name: 'Year' }))
+
+    const table = await screen.findByRole('table', { name: 'Average price per month' })
+    expect(within(table).getAllByRole('row')).toHaveLength(12)
+    expect(screen.getByText('Average price by month')).toBeInTheDocument()
+    expect(within(table).getByText(/\(this month\) · average 1,00 kr\/kWh/)).toBeInTheDocument()
+    expect(asked[asked.length - 1]).toEqual({
+      from: `${year}-01-01`,
+      to: `${year}-12-31`,
+      granularity: 'month',
+    })
+
+    await user.click(screen.getByRole('button', { name: 'Previous year' }))
+
+    expect(await screen.findByText(String(year - 1))).toBeInTheDocument()
+    expect(asked[asked.length - 1]).toEqual({
+      from: `${year - 1}-01-01`,
+      to: `${year - 1}-12-31`,
+      granularity: 'month',
+    })
+  })
+
+  it('stops stepping back at a period without prices', async () => {
+    const user = userEvent.setup()
+    renderHistory({ rate: (date) => (date >= addDays(today, -1) ? 1 : null) })
+
+    await screen.findByRole('table', { name: 'Price per hour today' })
+    await user.click(screen.getByRole('button', { name: 'Previous day' }))
+    await screen.findByRole('table', { name: 'Price per hour yesterday' })
+    await user.click(screen.getByRole('button', { name: 'Previous day' }))
+
+    expect(await screen.findByText(/^No prices for /)).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Previous day' })).toBeDisabled()
+  })
+
+  it('says when the averages cannot be loaded', async () => {
+    localStorage.setItem('ams.prices', 'week')
+    renderHistory({ rate: () => 1, averagesFail: true })
+
+    expect(await screen.findByText('Could not load the prices')).toBeInTheDocument()
+  })
+
+  it("shows a day's details in the strip when moving with the arrow keys", async () => {
+    const user = userEvent.setup()
+    localStorage.setItem('ams.prices', 'week')
+    renderHistory({ rate: () => 1 })
+
+    const chart = await screen.findByRole('group', { name: /^Average price by day\./ })
+    expect(screen.getByText('Touch the chart to see values.')).toBeInTheDocument()
+
+    chart.focus()
+    await user.keyboard('{ArrowRight}')
+
+    expect(screen.getByText(/average 1,00 kr\/kWh · normal/, { selector: 'p' })).toBeInTheDocument()
+    expect(screen.queryByText('Touch the chart to see values.')).not.toBeInTheDocument()
   })
 })

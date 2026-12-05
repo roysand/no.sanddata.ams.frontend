@@ -1,5 +1,12 @@
-import { buildPriceDay, priceRank, priceTicks, ratedHourCount } from './priceLevel'
-import type { HourPrice } from './types'
+import {
+  buildPriceDay,
+  buildPriceSlots,
+  priceLevels,
+  priceRank,
+  priceTicks,
+  ratedHourCount,
+} from './priceLevel'
+import type { HourPrice, PriceAverageItem } from './types'
 
 const MIDNIGHT = Date.UTC(2026, 9, 31, 22) // 2026-11-01 00:00 Oslo is 23:00 UTC; any fixed hour works here
 
@@ -122,5 +129,65 @@ describe('priceTicks', () => {
   it('keeps a top line when the highest price is exactly on a step or zero', () => {
     expect(priceTicks(1)).toEqual([0, 0.25, 0.5, 0.75, 1])
     expect(priceTicks(0)).toEqual([0, 0.1])
+  })
+})
+
+describe('priceLevels', () => {
+  it('ranks prices by thirds and leaves a missing price without a level', () => {
+    expect(priceLevels([1, 2, 3, null, 4, 5, 6])).toEqual([
+      'cheap',
+      'cheap',
+      'normal',
+      null,
+      'normal',
+      'expensive',
+      'expensive',
+    ])
+  })
+
+  it('calls every price normal when they are all the same', () => {
+    expect(priceLevels([2, 2, 2])).toEqual(['normal', 'normal', 'normal'])
+  })
+})
+
+describe('buildPriceSlots', () => {
+  const item = (start: string, average: number | null): PriceAverageItem => ({
+    start,
+    averageSpotRatePerKwh: average,
+    lowest:
+      average === null ? null : { hourStart: `${start}T01:00:00Z`, ratePerKwh: average - 0.5 },
+    highest:
+      average === null ? null : { hourStart: `${start}T16:00:00Z`, ratePerKwh: average + 0.5 },
+    ratedHours: average === null ? 0 : 24,
+    hours: 24,
+    averageNorgesprisRatePerKwh: average === null ? null : 0.92,
+  })
+
+  it('matches the items to the days and ranks the days against each other', () => {
+    const slots = buildPriceSlots(
+      ['2026-11-01', '2026-11-02', '2026-11-03', '2026-11-04', '2026-11-05'],
+      [
+        item('2026-11-01', 1),
+        item('2026-11-02', 2),
+        item('2026-11-03', 3),
+        item('2026-11-04', null),
+      ],
+    )
+
+    expect(slots.map((slot) => slot.level)).toEqual(['cheap', 'normal', 'expensive', null, null])
+    expect(slots[0]).toMatchObject({ average: 1, norgesRate: 0.92, ratedHours: 24 })
+    expect(slots[0].lowest?.ratePerKwh).toBe(0.5)
+    // A day the answer leaves out has no prices, rather than breaking the chart.
+    expect(slots[4]).toMatchObject({ average: null, lowest: null, ratedHours: 0, norgesRate: null })
+  })
+
+  it("matches a month's item, which starts on the 1st, to its yyyy-MM slot", () => {
+    const [january] = buildPriceSlots(['2026-01'], [item('2026-01-01', 1.5)])
+
+    expect(january).toMatchObject({ key: '2026-01', average: 1.5 })
+  })
+
+  it('has no slots with prices before the answer arrives', () => {
+    expect(buildPriceSlots(['2026-11-01'], undefined)[0].average).toBeNull()
   })
 })
