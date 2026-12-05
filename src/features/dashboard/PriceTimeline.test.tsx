@@ -112,12 +112,11 @@ describe('PriceTimeline', () => {
     expect(within(table).getAllByText(/best hour/)).toHaveLength(4)
   })
 
-  it('draws the Norgespris rate and says how many hours the spot price is below it', async () => {
+  it('says how many hours the spot price is below Norgespris, without drawing a line for it', async () => {
     renderTimeline(prices((i) => 0.5 + i * 0.05))
 
-    expect(
-      await screen.findByText(/Norgespris 0,92 kr.kWh/, { selector: 'li' }),
-    ).toBeInTheDocument()
+    await screen.findByRole('table', { name: 'Price per hour today' })
+    expect(screen.queryByText(/Norgespris/, { selector: 'li' })).not.toBeInTheDocument()
     expect(
       screen.getByText(/The price on spot terms is below Norgespris in 9 of 24 hours today/),
     ).toBeInTheDocument()
@@ -127,22 +126,21 @@ describe('PriceTimeline', () => {
     renderTimeline(prices((i) => 0.5 + i * 0.05))
 
     const table = await screen.findByRole('table', { name: 'Price per hour today' })
-    expect(within(table).getAllByText(/below Norgespris/)).toHaveLength(9)
-    expect(within(table).getAllByText(/above Norgespris/)).toHaveLength(15)
+    expect(within(table).getAllByText(/below Norgespris \(0,92 kr.kWh\)/)).toHaveLength(9)
+    expect(within(table).getAllByText(/above Norgespris \(0,92 kr.kWh\)/)).toHaveLength(15)
   })
 
-  it('uses the plan rate as the Norgespris line for a Norgespris location', async () => {
+  it('uses the plan rate as the Norgespris rate for a Norgespris location', async () => {
     renderTimeline(
       prices((i) => 0.5 + i * 0.05),
       { model: 'NorgesPris', norgesRate: 0.92 },
     )
 
-    expect(
-      await screen.findByText(/Norgespris 0,92 kr.kWh/, { selector: 'li' }),
-    ).toBeInTheDocument()
+    const table = await screen.findByRole('table', { name: 'Price per hour today' })
+    expect(within(table).getAllByText(/Norgespris \(0,92 kr.kWh\)/)).toHaveLength(24)
   })
 
-  it('leaves the Norgespris line out when its rate is not known', async () => {
+  it('says nothing about Norgespris when its rate is not known', async () => {
     renderTimeline(
       prices((i) => 0.5 + i * 0.05),
       { norgesRate: null },
@@ -308,18 +306,17 @@ describe('PriceTimeline history', () => {
     expect(screen.getByRole('button', { name: 'Next day' })).toBeDisabled()
   })
 
-  it("draws an earlier day against that day's Norgespris rate", async () => {
+  it("compares an earlier day with that day's Norgespris rate", async () => {
     const user = userEvent.setup()
     renderHistory({ rate: () => 1, norges: () => 0.8 })
 
-    await screen.findByRole('table', { name: 'Price per hour today' })
-    expect(screen.getByText(/Norgespris 0,92 kr.kWh/, { selector: 'li' })).toBeInTheDocument()
+    const todayTable = await screen.findByRole('table', { name: 'Price per hour today' })
+    expect(within(todayTable).getAllByText(/Norgespris \(0,92 kr.kWh\)/)).toHaveLength(24)
 
     await user.click(screen.getByRole('button', { name: 'Previous day' }))
 
-    expect(
-      await screen.findByText(/Norgespris 0,80 kr.kWh/, { selector: 'li' }),
-    ).toBeInTheDocument()
+    const table = await screen.findByRole('table', { name: 'Price per hour yesterday' })
+    expect(within(table).getAllByText(/Norgespris \(0,80 kr.kWh\)/)).toHaveLength(24)
   })
 
   it("shows each day's average over the last 7 days in one request on the Week tab", async () => {
@@ -348,7 +345,41 @@ describe('PriceTimeline history', () => {
     expect(within(table).getByText(/\(today\).*below Norgespris/)).toBeInTheDocument()
     expect(within(table).getAllByText(/above Norgespris/)).toHaveLength(6)
     expect(screen.getByText(/below Norgespris in 1 of 7 days/)).toBeInTheDocument()
-    expect(screen.getByText('Norgespris 0,90–1,20 kr/kWh')).toBeInTheDocument()
+  })
+
+  it("says whether a day's hours were all below Norgespris, all above it, or on both sides", async () => {
+    localStorage.setItem('ams.prices', 'week')
+    // Each day's hours run from 0,50 below its rate to 0,50 above it (renderHistory's night and evening hours).
+    renderHistory({
+      rate: (date) => (date === today ? 0.5 : date === addDays(today, -1) ? 2 : 1),
+      norges: () => 1.2,
+    })
+
+    const table = await screen.findByRole('table', { name: 'Average price per day' })
+    expect(
+      within(table).getByText(
+        /\(today\).*hours from 0,00–1,00 kr\/kWh\. The whole day was below Norgespris \(1,20 kr\/kWh\)\./,
+      ),
+    ).toBeInTheDocument()
+    expect(
+      within(table).getByText(/The whole day was above Norgespris \(1,20 kr\/kWh\)\./),
+    ).toBeInTheDocument()
+    expect(
+      within(table).getAllByText(
+        /Average 0,20 kr\/kWh below Norgespris \(1,20 kr\/kWh\)\. The dearest hours were above it\./,
+      ),
+    ).toHaveLength(5)
+  })
+
+  it('draws no Norgespris line in the week, month and year', async () => {
+    localStorage.setItem('ams.prices', 'week')
+    renderHistory({ rate: () => 1 })
+
+    await screen.findByRole('table', { name: 'Average price per day' })
+    expect(screen.queryByText(/Norgespris/, { selector: 'li' })).not.toBeInTheDocument()
+    expect(
+      screen.getByText(/Each bar runs from the day's cheapest to its dearest hour/),
+    ).toBeInTheDocument()
   })
 
   it('says when a day has only part of its prices', async () => {
@@ -441,5 +472,9 @@ describe('PriceTimeline history', () => {
 
     expect(screen.getByText(/average 1,00 kr\/kWh · normal/, { selector: 'p' })).toBeInTheDocument()
     expect(screen.queryByText('Touch the chart to see values.')).not.toBeInTheDocument()
+
+    await user.keyboard('{Escape}')
+
+    expect(screen.getByText('Touch the chart to see values.')).toBeInTheDocument()
   })
 })

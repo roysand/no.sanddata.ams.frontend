@@ -1,6 +1,6 @@
 import { useState, type KeyboardEvent, type ReactNode } from 'react'
 import { ChevronLeft, ChevronRight } from 'lucide-react'
-import { Bar, BarChart, Cell, ComposedChart, Line, ReferenceLine, XAxis, YAxis } from 'recharts'
+import { Bar, BarChart, Cell, ReferenceLine, XAxis, YAxis } from 'recharts'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { ChartContainer, ChartTooltip, type ChartConfig } from '@/components/ui/chart'
@@ -58,7 +58,33 @@ function norgesprisText(rate: number, norgesRate: number | null): string {
 
 function againstNorgespris(rate: number, norgesRate: number | null): string {
   const text = norgesprisText(rate, norgesRate)
-  return text ? ` · ${text}` : ''
+  return text ? ` · ${text} (${formatRate(norgesRate!)})` : ''
+}
+
+/**
+ * The Norgespris sentence for a day or month: whether all of it was below or above Norgespris, or, when its hours
+ * crossed the rate, how far the average was from it and which hours were on the other side.
+ */
+function norgesprisSentence(slot: PriceSlot): string {
+  const { norgesRate, average, lowest, highest } = slot
+  if (norgesRate === null || average === null || !lowest || !highest) return ''
+  const unit = isMonth(slot) ? 'month' : 'day'
+  const rate = formatRate(norgesRate)
+  if (highest.ratePerKwh < norgesRate) return `The whole ${unit} was below Norgespris (${rate}).`
+  if (lowest.ratePerKwh > norgesRate) return `The whole ${unit} was above Norgespris (${rate}).`
+  if (Math.abs(average - norgesRate) < 0.005) {
+    return `Average the same as Norgespris (${rate}). Some hours were above it and some below.`
+  }
+  const difference = formatRate(Math.abs(average - norgesRate))
+  return average < norgesRate
+    ? `Average ${difference} below Norgespris (${rate}). The dearest hours were above it.`
+    : `Average ${difference} above Norgespris (${rate}). The cheapest hours were below it.`
+}
+
+/** "0,51–1,87 kr/kWh": the cheapest to the dearest hour of a day or month. */
+function rangeText(slot: PriceSlot): string {
+  if (!slot.lowest || !slot.highest) return ''
+  return `${formatRate(slot.lowest.ratePerKwh).replace(' kr/kWh', '')}–${formatRate(slot.highest.ratePerKwh)}`
 }
 
 const HOUR_MS = 3_600_000
@@ -101,28 +127,19 @@ function describeSlot(slot: PriceSlot, today: string): string {
   const now = isNow(slot, today) ? (isMonth(slot) ? ' (this month)' : ' (today)') : ''
   const when = `${slotName(slot)}${now}`
   if (slot.average === null) return `${when} · no prices`
-  return [
+  const facts = [
     `${when} · average ${formatRate(slot.average)}`,
     partial(slot),
     LEVEL_TEXT[slot.level!],
-    norgesprisText(slot.average, slot.norgesRate),
+    rangeText(slot) && `hours from ${rangeText(slot)}`,
   ]
-    .filter(Boolean)
-    .join(' · ')
+  return `${facts.filter(Boolean).join(' · ')}. ${norgesprisSentence(slot)}`.trim()
 }
 
-/**
- * The y-axis steps and the dashed price lines, shared by the hour and the slot charts. A price line close to a
- * Norgespris rate is left out so the two do not blur together; its label stays.
- */
-function priceScale(rates: (number | null)[], norgesRates: (number | null)[]) {
-  const known = norgesRates.filter((rate): rate is number => rate !== null)
-  const ticks = priceTicks(Math.max(0, ...known, ...rates.map((rate) => rate ?? 0)))
-  const step = ticks[1] - ticks[0]
-  const gridLines = ticks
-    .slice(1)
-    .filter((tick) => known.every((rate) => Math.abs(tick - rate) >= step * 0.4))
-  return { ticks, gridLines }
+/** The y-axis steps from 0 to just above the highest price, and a dashed line at each step but 0. */
+function priceScale(rates: (number | null)[]) {
+  const ticks = priceTicks(Math.max(0, ...rates.map((rate) => rate ?? 0)))
+  return { ticks, gridLines: ticks.slice(1) }
 }
 
 /** The dashed price lines, drawn after the bars so they show across them, also in the hours still to come. */
@@ -137,26 +154,6 @@ function gridReferenceLines(gridLines: number[]): ReactNode[] {
       strokeDasharray="3 3"
     />
   ))
-}
-
-/** The hour chart's flat Norgespris line, labelled with its rate; drawn last, so it sits on top. */
-function norgesprisReferenceLine(norgesRate: number | null): ReactNode {
-  if (norgesRate === null) return null
-  return (
-    <ReferenceLine
-      y={norgesRate}
-      ifOverflow="extendDomain"
-      stroke="var(--norgespris)"
-      strokeWidth={2.5}
-      label={{
-        value: `Norgespris ${formatRate(norgesRate)}`,
-        position: 'insideTopLeft',
-        fontSize: 11,
-        fontWeight: 700,
-        fill: 'var(--norgespris)',
-      }}
-    />
-  )
 }
 
 /**
@@ -395,15 +392,16 @@ interface Selection {
 }
 
 /**
- * The chart's hover and touch: pointing at or touching a bar selects it, and the arrow keys move between bars when
- * the chart has focus. The selected bar's details show in the strip under the chart.
+ * Clicking or touching a bar selects it, and the arrow keys move between bars when the chart has focus; the selected
+ * bar's details show in the strip under the chart. Clicking it again, or Escape, clears it.
+ * Pointing without clicking only shows the hover box.
  */
 function selectionProps({ onSelect, selected }: Selection, count: number, label: string) {
   const move = (by: number) =>
     onSelect(Math.min(Math.max((selected ?? (by > 0 ? -1 : count)) + by, 0), count - 1))
   const pick = (state: { activeTooltipIndex?: unknown } | null | undefined) => {
     const index = Number(state?.activeTooltipIndex)
-    if (Number.isInteger(index)) onSelect(index)
+    onSelect(Number.isInteger(index) && index !== selected ? index : null)
   }
   return {
     group: {
@@ -416,9 +414,22 @@ function selectionProps({ onSelect, selected }: Selection, count: number, label:
           event.preventDefault()
           move(event.key === 'ArrowRight' ? 1 : -1)
         }
+        if (event.key === 'Escape') onSelect(null)
       },
     },
-    chart: { onMouseMove: pick, onClick: pick },
+    chart: { onClick: pick },
+  }
+}
+
+/**
+ * How a bar looks: a past hour is faded, and the hour now, today or this month is outlined. A selected bar looks the
+ * same as the others; its details show in the strip under the chart.
+ */
+function barLook({ opacity, outlined }: { opacity: number; outlined: boolean }) {
+  return {
+    fillOpacity: opacity,
+    stroke: outlined ? 'var(--foreground)' : undefined,
+    strokeWidth: outlined ? 2 : 0,
   }
 }
 
@@ -453,16 +464,6 @@ function PriceLegend({ extra }: { extra: ReactNode }) {
   )
 }
 
-function NorgesprisLegend({ text }: { text: string | null }) {
-  if (text === null) return null
-  return (
-    <li className="flex items-center gap-1.5">
-      <span aria-hidden="true" className="h-0.5 w-4 rounded-full bg-norgespris" />
-      Norgespris {text}
-    </li>
-  )
-}
-
 /** One bar per hour: today (with tomorrow once published) or an earlier day. */
 function HourChart({
   day,
@@ -489,10 +490,7 @@ function HourChart({
   const shownIndex = selected ?? (currentIndex >= 0 ? currentIndex : earlier ? null : 0)
   const shown = shownIndex === null ? null : rows[shownIndex]
   const upcomingBest = day.hours.filter((hour) => hour.isBest && !hour.isPast)
-  const { ticks, gridLines } = priceScale(
-    rows.map((row) => row.rate),
-    [norgesRate],
-  )
+  const { ticks, gridLines } = priceScale(rows.map((row) => row.rate))
   const clockHour = (hour: PriceHour) => formatClock(hour.hourStart).slice(0, 2)
   const rated = day.hours.filter((hour) => hour.rate !== null)
   const belowNorges =
@@ -567,7 +565,9 @@ function HourChart({
                     details={[
                       hour.level && `${LEVEL_LABEL[hour.level]} hour`,
                       hour.isBest && 'Best hour',
-                      hour.rate !== null && capitalise(norgesprisText(hour.rate, norgesRate)),
+                      hour.rate !== null &&
+                        norgesRate !== null &&
+                        `${capitalise(norgesprisText(hour.rate, norgesRate))} (${formatRate(norgesRate)})`,
                       hour.isCurrent && 'Now',
                     ]}
                   />
@@ -618,14 +618,14 @@ function HourChart({
                 <Cell
                   key={i}
                   fill={hour.level ? `var(--price-${hour.level})` : 'var(--muted)'}
-                  fillOpacity={hour.isPast ? 0.4 : 1}
-                  stroke={hour.isCurrent ? 'var(--foreground)' : undefined}
-                  strokeWidth={hour.isCurrent ? 2 : 0}
+                  {...barLook({
+                    opacity: hour.isPast ? 0.4 : 1,
+                    outlined: hour.isCurrent,
+                  })}
                 />
               ))}
             </Bar>
             {gridReferenceLines(gridLines)}
-            {norgesprisReferenceLine(norgesRate)}
           </BarChart>
         </ChartContainer>
       </div>
@@ -634,7 +634,6 @@ function HourChart({
         extra={
           <>
             <li>★ Best hour</li>
-            <NorgesprisLegend text={norgesRate === null ? null : formatRate(norgesRate)} />
             {!earlier && <li>Outlined = now</li>}
           </>
         }
@@ -670,14 +669,6 @@ function HourChart({
   )
 }
 
-/** "0,92 kr/kWh", or "0,90–0,95 kr/kWh" when the Norgespris rate moved during the period. */
-function rateRange(rates: (number | null)[]): string | null {
-  const known = rates.filter((rate): rate is number => rate !== null)
-  if (known.length === 0) return null
-  const [low, high] = [formatRate(Math.min(...known)), formatRate(Math.max(...known))]
-  return low === high ? low : `${low.replace(' kr/kWh', '')}–${high}`
-}
-
 /** "02:00" for a day; "14 Jan at 02:00" for a month, whose cheapest hour can be on any of its days. */
 function hourText(extreme: PriceExtreme, month: boolean): string {
   const clock = formatClock(extreme.hourStart)
@@ -686,9 +677,45 @@ function hourText(extreme: PriceExtreme, month: boolean): string {
   return `${Number(date.slice(8, 10))} ${dayName(date, thisYear()).title.split(' ')[2]} at ${clock}`
 }
 
+interface RangeBarProps {
+  x?: number
+  y?: number
+  width?: number
+  height?: number
+  index?: number
+}
+
 /**
- * One bar per day of a week or a month, or per month of a year: the slot's average spot price, ranked among the
- * period's slots. The Norgespris rate is a stepped line, as each day or month has its own.
+ * One slot's bar, from its cheapest to its dearest hour. A day where every hour cost the same still gets a short bar,
+ * so it can be seen and clicked.
+ */
+function rangeBar(rows: { slot: PriceSlot }[], today: string) {
+  return function RangeBar({ x = 0, y = 0, width = 0, height = 0, index = -1 }: RangeBarProps) {
+    const slot = rows[index]?.slot
+    if (!slot || slot.average === null) return <g />
+    const minHeight = 4
+    const [top, tall] = height < minHeight ? [y - (minHeight - height) / 2, minHeight] : [y, height]
+    const look = barLook({ opacity: 1, outlined: isNow(slot, today) })
+    return (
+      <rect
+        x={x}
+        y={top}
+        width={width}
+        height={tall}
+        rx={Math.min(3, width / 2)}
+        fill={`var(--price-${slot.level ?? 'normal'})`}
+        fillOpacity={look.fillOpacity}
+        stroke={look.stroke}
+        strokeWidth={look.strokeWidth}
+      />
+    )
+  }
+}
+
+/**
+ * One bar per day of a week or a month, or per month of a year, from the slot's cheapest to its dearest hour. The bars
+ * are coloured by the average, ranked among the period's slots; the average itself is in the details. Norgespris is
+ * not drawn: each slot's details say how it compared.
  */
 function SlotChart({
   slots,
@@ -702,7 +729,6 @@ function SlotChart({
   labels: string[]
   tickEvery: number
   today: string
-  selected: number | null
 }) {
   const month = slots.length > 0 && isMonth(slots[0])
   const unit = month ? 'month' : 'day'
@@ -710,8 +736,10 @@ function SlotChart({
     slot,
     i,
     label: labels[i],
-    rate: slot.average,
-    norges: slot.average === null ? null : slot.norgesRate,
+    range:
+      slot.average === null || !slot.lowest || !slot.highest
+        ? null
+        : [slot.lowest.ratePerKwh, slot.highest.ratePerKwh],
   }))
   const priced = slots.filter(
     (slot): slot is PriceSlot & { average: number } => slot.average !== null,
@@ -725,11 +753,8 @@ function SlotChart({
       : priced.reduce((low, slot) => (slot.average < low.average ? slot : low))
   const compared = priced.filter((slot) => slot.norgesRate !== null)
   const belowNorges = compared.filter((slot) => slot.average < slot.norgesRate!).length
-  const norgesText = rateRange(rows.map((row) => row.norges))
-  const { ticks, gridLines } = priceScale(
-    rows.map((row) => row.rate),
-    rows.map((row) => row.norges),
-  )
+  const lowest = Math.min(0, ...priced.map((slot) => slot.lowest?.ratePerKwh ?? 0))
+  const { ticks, gridLines } = priceScale(priced.map((slot) => slot.highest?.ratePerKwh ?? null))
   const shown = selected === null ? null : rows[selected]
   const select = selectionProps({ selected, onSelect }, rows.length, `Average price by ${unit}`)
 
@@ -745,7 +770,7 @@ function SlotChart({
 
       <div {...select.group}>
         <ChartContainer config={config} className="h-52 w-full">
-          <ComposedChart
+          <BarChart
             data={rows}
             margin={{ top: 16, right: 4, bottom: 0, left: 0 }}
             barCategoryGap={slots.length > 12 ? 2 : '20%'}
@@ -760,7 +785,7 @@ function SlotChart({
               tickFormatter={(i: number) => (i % tickEvery === 0 ? rows[i].label : '')}
             />
             <YAxis
-              domain={[0, ticks[ticks.length - 1]]}
+              domain={[lowest, ticks[ticks.length - 1]]}
               ticks={ticks}
               width={36}
               tickLine={false}
@@ -788,52 +813,30 @@ function SlotChart({
                         `Lowest ${formatRate(slot.lowest.ratePerKwh)} ${month ? 'on' : 'at'} ${hourText(slot.lowest, month)}`,
                       slot.highest &&
                         `Highest ${formatRate(slot.highest.ratePerKwh)} ${month ? 'on' : 'at'} ${hourText(slot.highest, month)}`,
-                      slot.average !== null &&
-                        slot.norgesRate !== null &&
-                        `${capitalise(norgesprisText(slot.average, slot.norgesRate))} (${formatRate(slot.norgesRate)})`,
+                      norgesprisSentence(slot),
                       isNow(slot, today) && (month ? 'This month' : 'Today'),
                     ]}
                   />
                 )
               }}
             />
-            <Bar dataKey="rate" radius={[4, 4, 2, 2]} isAnimationActive={false}>
-              {rows.map(({ i, slot }) => (
-                <Cell
-                  key={i}
-                  fill={slot.level ? `var(--price-${slot.level})` : 'var(--muted)'}
-                  stroke={isNow(slot, today) ? 'var(--foreground)' : undefined}
-                  strokeWidth={isNow(slot, today) ? 2 : 0}
-                />
-              ))}
-            </Bar>
             {gridReferenceLines(gridLines)}
-            <Line
-              dataKey="norges"
-              type="step"
-              stroke="var(--norgespris)"
-              strokeWidth={2.5}
-              dot={false}
-              activeDot={false}
-              isAnimationActive={false}
-            />
-          </ComposedChart>
+            {/* After the price lines, so the bars are not crossed by them. */}
+            <Bar dataKey="range" isAnimationActive={false} shape={rangeBar(rows, today)} />
+          </BarChart>
         </ChartContainer>
       </div>
 
       <PriceLegend
         extra={
-          <>
-            <NorgesprisLegend text={norgesText} />
-            {slots.some((slot) => isNow(slot, today)) && (
-              <li>Outlined = {month ? 'this month' : 'today'}</li>
-            )}
-          </>
+          slots.some((slot) => isNow(slot, today)) && (
+            <li>Outlined = {month ? 'this month' : 'today'}</li>
+          )
         }
       />
       <p className="mt-1 text-xs text-muted-foreground">
-        Each bar is the {unit}&apos;s average. Cheap, normal and expensive compare the {unit}s with
-        each other.
+        Each bar runs from the {unit}&apos;s cheapest to its dearest hour. The colours compare the
+        averages of the {unit}s.
       </p>
 
       <DetailStrip>{shown && describeSlot(shown.slot, today)}</DetailStrip>
