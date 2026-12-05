@@ -194,6 +194,41 @@ export interface DayPrices {
   items: HourPrice[]
 }
 
+/** The cheapest or dearest hour of a day or month in the price averages. */
+export interface PriceExtreme {
+  /** UTC; shown in Oslo time. */
+  hourStart: string
+  ratePerKwh: number
+}
+
+/** One Oslo day or calendar month of `GET /api/electricity-cost/price-averages` (API spec 024). */
+export interface PriceAverageItem {
+  /** The first Oslo date of the day or month (yyyy-MM-dd); a month always starts on the 1st. */
+  start: string
+  /** Plain average of the rated hours' spot-terms rate (as the day prices' spotRatePerKwh); null without prices. */
+  averageSpotRatePerKwh: number | null
+  lowest: PriceExtreme | null
+  highest: PriceExtreme | null
+  /** Hours with a price; fewer than `hours` means the average is partial. */
+  ratedHours: number
+  /** Real hours in the slot in Oslo time (23, 24 or 25 for a day). */
+  hours: number
+  /** The Norgespris rate within the cap over the same hours; the same for spot and Norgespris locations. */
+  averageNorgesprisRatePerKwh: number | null
+}
+
+export type PriceGranularity = 'day' | 'month'
+
+export interface PriceAverages {
+  from: string
+  to: string
+  granularity: PriceGranularity
+  zone: string
+  pricingModel: PricingModel
+  /** One per day or month of the range, in order, with no gaps; slots without prices have nulls. */
+  items: PriceAverageItem[]
+}
+
 export type SavingPeriodName = 'Today' | 'Last7Days' | 'MonthToDate' | 'YearToDate'
 
 /**

@@ -6,6 +6,8 @@ import type {
   DailyCost,
   DailyCostItem,
   DayPrices,
+  PriceAverages,
+  PriceGranularity,
   EvChargerBillPart,
   EvChargerLiveState,
   EvChargerLiveStatus,
@@ -117,6 +119,21 @@ export function getMinuteConsumption(locationId: string, fromUtc: string, toUtc?
 /** Hourly rates for one Oslo day (today when `date` is omitted), including hours without readings. */
 export function getDayPrices(locationId: string, date?: string) {
   return api.get<DayPrices>(`/api/electricity-cost/prices?${query({ locationId, date })}`)
+}
+
+/**
+ * Average prices per Oslo day or calendar month for `fromDate` to `toDate` (both included), in one request (API spec
+ * 024): at most 400 days by day and 36 months by month.
+ */
+export function getPriceAverages(
+  locationId: string,
+  fromDate: string,
+  toDate: string,
+  granularity: PriceGranularity,
+) {
+  return api.get<PriceAverages>(
+    `/api/electricity-cost/price-averages?${query({ locationId, from: fromDate, to: toDate, granularity })}`,
+  )
 }
 
 /** Daily cost for Oslo dates `fromDate` to `toDate` (yyyy-MM-dd, both included). */

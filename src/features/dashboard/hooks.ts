@@ -15,6 +15,7 @@ import {
   getDailyCost,
   getDailyCostRange,
   getDayPrices,
+  getPriceAverages,
   getHourlyCost,
   getHourlyCostPage,
   getLatestMeasurement,
@@ -41,7 +42,13 @@ import {
   rowsFromHourly,
   type UsageRow,
 } from './series'
-import type { Consumption, DayPrices, HotWaterPeriod, HourlyCostItem } from './types'
+import type {
+  Consumption,
+  DayPrices,
+  HotWaterPeriod,
+  HourlyCostItem,
+  PriceGranularity,
+} from './types'
 import { usualPower } from './usual'
 
 const ONE_MINUTE = 60_000
@@ -94,6 +101,29 @@ export function useDayPrices(locationId: string | undefined, date?: string) {
     queryFn: () => getDayPrices(locationId!, date),
     enabled: !!locationId,
     refetchInterval: 15 * ONE_MINUTE,
+  })
+}
+
+/**
+ * Average prices per day or month for the price tile's Week, Month and Year views, in one request (API spec 024). A
+ * range that ended before today never changes, so it is kept for good; one that includes today is read again like
+ * the day prices. The bars of the last range stay while the next loads.
+ */
+export function usePriceAverages(
+  locationId: string | undefined,
+  fromDate: string,
+  toDate: string,
+  granularity: PriceGranularity,
+  enabled = true,
+) {
+  const past = toDate < osloToday()
+  return useQuery({
+    queryKey: ['price-averages', granularity, fromDate, toDate, locationId],
+    queryFn: () => getPriceAverages(locationId!, fromDate, toDate, granularity),
+    enabled: !!locationId && enabled,
+    staleTime: past ? Infinity : 0,
+    refetchInterval: past ? false : 15 * ONE_MINUTE,
+    placeholderData: keepPreviousData,
   })
 }
 
