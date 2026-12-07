@@ -641,29 +641,34 @@ function HourChart({
 
       <DetailStrip>{shown && describe(shown.hour, norgesRate, shown.tomorrow)}</DetailStrip>
 
-      <table className="sr-only">
-        <caption>Price per hour {name.inline}</caption>
-        <tbody>
-          {day.hours.map((hour) => (
-            <tr key={hour.hourStart}>
-              <th scope="row">{formatClock(hour.hourStart)}</th>
-              <td>{describe(hour, norgesRate)}</td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
-      {tomorrow && (
-        <table className="sr-only">
-          <caption>Price per hour tomorrow</caption>
+      {/* The table is hidden by a div: a table ignores sr-only's 1px width and pushed the page wider on phones. */}
+      <div className="sr-only">
+        <table>
+          <caption>Price per hour {name.inline}</caption>
           <tbody>
-            {tomorrow.hours.map((hour) => (
+            {day.hours.map((hour) => (
               <tr key={hour.hourStart}>
                 <th scope="row">{formatClock(hour.hourStart)}</th>
-                <td>{describe(hour, norgesRate, true)}</td>
+                <td>{describe(hour, norgesRate)}</td>
               </tr>
             ))}
           </tbody>
         </table>
+      </div>
+      {tomorrow && (
+        <div className="sr-only">
+          <table>
+            <caption>Price per hour tomorrow</caption>
+            <tbody>
+              {tomorrow.hours.map((hour) => (
+                <tr key={hour.hourStart}>
+                  <th scope="row">{formatClock(hour.hourStart)}</th>
+                  <td>{describe(hour, norgesRate, true)}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
       )}
     </>
   )
@@ -841,17 +846,19 @@ function SlotChart({
 
       <DetailStrip>{shown && describeSlot(shown.slot, today)}</DetailStrip>
 
-      <table className="sr-only">
-        <caption>Average price per {unit}</caption>
-        <tbody>
-          {slots.map((slot) => (
-            <tr key={slot.key}>
-              <th scope="row">{slotName(slot)}</th>
-              <td>{describeSlot(slot, today)}</td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
+      <div className="sr-only">
+        <table>
+          <caption>Average price per {unit}</caption>
+          <tbody>
+            {slots.map((slot) => (
+              <tr key={slot.key}>
+                <th scope="row">{slotName(slot)}</th>
+                <td>{describeSlot(slot, today)}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
     </>
   )
 }
