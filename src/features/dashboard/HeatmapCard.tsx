@@ -103,29 +103,34 @@ function HeatGrid({ map }: { map: Heatmap }) {
         )}
       </p>
 
-      <table className="sr-only">
-        <caption>Average kWh in each hour of each weekday, the last {HEATMAP_WEEKS} weeks</caption>
-        <thead>
-          <tr>
-            <th scope="col">Hour</th>
-            {WEEKDAYS.map((day) => (
-              <th key={day} scope="col">
-                {day}
-              </th>
-            ))}
-          </tr>
-        </thead>
-        <tbody>
-          {map.rows.map((cells, hour) => (
-            <tr key={hour}>
-              <th scope="row">{hourRange(hour)}</th>
-              {cells.map((cell) => (
-                <td key={cell.weekday}>{cell.kwh === null ? '–' : formatKwh(cell.kwh)}</td>
+      {/* The table is hidden by a div: a table ignores sr-only's 1px width and pushed the page wider on phones. */}
+      <div className="sr-only">
+        <table>
+          <caption>
+            Average kWh in each hour of each weekday, the last {HEATMAP_WEEKS} weeks
+          </caption>
+          <thead>
+            <tr>
+              <th scope="col">Hour</th>
+              {WEEKDAYS.map((day) => (
+                <th key={day} scope="col">
+                  {day}
+                </th>
               ))}
             </tr>
-          ))}
-        </tbody>
-      </table>
+          </thead>
+          <tbody>
+            {map.rows.map((cells, hour) => (
+              <tr key={hour}>
+                <th scope="row">{hourRange(hour)}</th>
+                {cells.map((cell) => (
+                  <td key={cell.weekday}>{cell.kwh === null ? '–' : formatKwh(cell.kwh)}</td>
+                ))}
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
     </div>
   )
 }
