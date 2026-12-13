@@ -23,7 +23,10 @@ const PILL: Record<PriceLevel | 'none', { label: string; className: string }> = 
   none: { label: 'Price not available yet', className: 'bg-muted text-muted-foreground' },
 }
 
-const kw = new Intl.NumberFormat('nb-NO', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
+const twoDecimals = new Intl.NumberFormat('nb-NO', {
+  minimumFractionDigits: 2,
+  maximumFractionDigits: 2,
+})
 
 function ordinal(n: number): string {
   const mod100 = n % 100
@@ -103,10 +106,11 @@ export function NowCard({ locationId }: { locationId: string }) {
           <span>{modelLabel(data.pricingModel)}</span>
         </div>
 
-        <dl className="mt-3 flex flex-wrap items-end justify-between gap-x-5 gap-y-3">
+        {/* Two by two on a phone, one row where there is room for all four. */}
+        <dl className="mt-3 grid grid-cols-2 items-end gap-x-5 gap-y-4 sm:flex sm:flex-wrap sm:justify-between">
           <div>
             <dd className="text-[2rem] leading-none font-extrabold tracking-tighter tabular-nums sm:text-4xl">
-              {powerKw === null ? '–' : kw.format(powerKw)}
+              {powerKw === null ? '–' : twoDecimals.format(powerKw)}
               <span className="ml-1 text-base font-semibold tracking-normal text-muted-foreground">
                 kW
               </span>
@@ -120,17 +124,27 @@ export function NowCard({ locationId }: { locationId: string }) {
             </dt>
           </div>
           <div>
+            {/* The meter's kWh, without the car: the API bases the cost beside it on the same figure. */}
             <dd className="text-[2rem] leading-none font-extrabold tracking-tighter tabular-nums sm:text-4xl">
-              {data.actual ? kw.format(data.actual.costSoFar) : '–'}
+              {twoDecimals.format(data.consumptionKwhSoFar)}
+              <span className="ml-1 text-sm font-semibold tracking-normal text-muted-foreground">
+                kWh
+              </span>
+            </dd>
+            <dt className="mt-1 text-xs text-muted-foreground">Used this hour</dt>
+          </div>
+          <div>
+            <dd className="text-[2rem] leading-none font-extrabold tracking-tighter tabular-nums sm:text-4xl">
+              {data.actual ? twoDecimals.format(data.actual.costSoFar) : '–'}
               <span className="ml-1 text-sm font-semibold tracking-normal text-muted-foreground">
                 kr
               </span>
             </dd>
             <dt className="mt-1 text-xs text-muted-foreground">Cost this hour</dt>
           </div>
-          <div className="text-right">
+          <div className="sm:text-right">
             <dd className="text-[2rem] leading-none font-extrabold tracking-tighter tabular-nums sm:text-4xl">
-              {spotRate === null ? '–' : kw.format(spotRate)}
+              {spotRate === null ? '–' : twoDecimals.format(spotRate)}
               <span className="ml-1 text-xs font-semibold tracking-normal text-muted-foreground">
                 kr/kWh
               </span>
