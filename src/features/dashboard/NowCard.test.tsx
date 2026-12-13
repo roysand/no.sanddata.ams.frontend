@@ -67,6 +67,8 @@ interface Setup {
   pricingModel?: 'Spot' | 'NorgesPris'
   actual?: { ratePerKwh: number; costSoFar: number; cap?: CapSplit | null } | null
   kwh?: number
+  /** The meter plus the car; left out, as from an older API, it is the meter's kWh. */
+  totalKwh?: number
   prices?: ReturnType<typeof dayPrices>
   yesterdayCost?: number | null
   withReading?: boolean
@@ -81,6 +83,7 @@ function renderNow({
   pricingModel = 'Spot',
   actual = { ratePerKwh: 0.49, costSoFar: 0.67 },
   kwh = 1.37,
+  totalKwh,
   prices = dayPrices(0.4, 1),
   yesterdayCost = 100,
   withReading = true,
@@ -93,6 +96,7 @@ function renderNow({
       HttpResponse.json({
         hourStart: currentHourStart().toISOString(),
         consumptionKwhSoFar: kwh,
+        ...(totalKwh === undefined ? {} : { totalKwhSoFar: totalKwh }),
         pricingModel,
         actual: actual && withParts ? { ...actual, parts: PARTS } : actual,
         comparison: actual
@@ -235,6 +239,27 @@ describe('NowCard', () => {
     expect(screen.getByText('Spot price now')).toBeInTheDocument()
     expect(screen.getByText(/0,49/)).toBeInTheDocument() // a Spot plan: its own rate is the spot price
     expect(screen.queryByText(/Your plan: Norgespris/)).not.toBeInTheDocument()
+  })
+
+  it('shows the kWh used so far this hour', async () => {
+    renderNow({ kwh: 1.374 })
+
+    const label = await screen.findByText('Used this hour')
+    expect(label.parentElement).toHaveTextContent('1,37kWh')
+  })
+
+  it("leaves the car's kWh out of the use this hour, as the cost does", async () => {
+    renderNow({ kwh: 1.37, totalKwh: 8.5 })
+
+    const label = await screen.findByText('Used this hour')
+    expect(label.parentElement).toHaveTextContent('1,37kWh')
+  })
+
+  it('still shows the kWh used when the price is unknown', async () => {
+    renderNow({ actual: null, prices: dayPrices(null, 1) })
+
+    const label = await screen.findByText('Used this hour')
+    expect(label.parentElement).toHaveTextContent('1,37kWh')
   })
 
   it('shows the real spot price, not the flat Norgespris rate, for a Norgespris location', async () => {
