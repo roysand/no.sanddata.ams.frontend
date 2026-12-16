@@ -3,7 +3,6 @@ import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Skeleton } from '@/components/ui/skeleton'
 import { formatOsloDate, osloToday } from '../dashboard'
-import type { AdminLocation } from '../locations'
 import { ConnectWaterHeaterDialog } from './ConnectWaterHeaterDialog'
 import { ExpiryBadge } from './ExpiryBadge'
 import { KeyExpiryDialog } from './KeyExpiryDialog'
@@ -12,10 +11,11 @@ import { RemoveWaterHeaterDialog } from './RemoveWaterHeaterDialog'
 import { useWaterHeaterActions, useWaterHeaterSettings } from './hooks'
 
 /**
- * Whether a location has an OSO water heater, with Connect, Replace and Remove. Connecting happens in its own dialog;
+ * Whether a location has an OSO water heater, with Connect, Replace and Remove. For an Admin on any location, and for a
+ * PowerUser on a location they own (spec 025). Connecting happens in its own dialog;
  * the key is typed there, sent once, and never shown or kept afterwards.
  */
-export function WaterHeaterSection({ location }: { location: AdminLocation }) {
+export function WaterHeaterSection({ location }: { location: { id: string; name: string } }) {
   const settings = useWaterHeaterSettings(location.id)
   const actions = useWaterHeaterActions(location.id)
   // Kept from when the dialog opened: after a connect succeeds the heater appears before the dialog closes.

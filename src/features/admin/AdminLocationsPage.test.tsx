@@ -130,7 +130,7 @@ describe('AdminLocationsPage', () => {
   it('puts Cancel and Save location together at the bottom, after the water heater', async () => {
     setup()
     server.use(
-      http.get('*/api/admin/locations/:id/water-heater', () =>
+      http.get('*/api/locations/:id/water-heater/settings', () =>
         HttpResponse.json({ errors: { generalErrors: ['Not connected'] } }, { status: 404 }),
       ),
     )

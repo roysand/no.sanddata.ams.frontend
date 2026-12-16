@@ -199,7 +199,11 @@ export function deleteCapacitySteps(tariffId: string, validFrom: string) {
   return api.delete<void>(`/api/admin/grid-tariffs/${tariffId}/capacity-steps/${validFrom}`)
 }
 
-const waterHeaterPath = (locationId: string) => `/api/admin/locations/${locationId}/water-heater`
+/**
+ * The owner routes (API spec 025): a PowerUser who owns the location and an Admin on any location may use them. The
+ * settings are read under `/settings`; the heater's live state, for everyone linked, is the bare path's GET.
+ */
+const waterHeaterPath = (locationId: string) => `/api/locations/${locationId}/water-heater`
 
 const isNotFound = (error: unknown) => error instanceof ApiError && error.status === 404
 
@@ -220,7 +224,9 @@ export async function getWaterHeaterSettings(
   locationId: string,
 ): Promise<WaterHeaterSettings | null> {
   try {
-    return withKeyExpiry(await api.get<RawWaterHeaterSettings>(waterHeaterPath(locationId)))
+    return withKeyExpiry(
+      await api.get<RawWaterHeaterSettings>(`${waterHeaterPath(locationId)}/settings`),
+    )
   } catch (error) {
     if (isNotFound(error)) return null
     throw error

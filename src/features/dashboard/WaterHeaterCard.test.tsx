@@ -184,7 +184,7 @@ describe('WaterHeaterCard', () => {
 })
 
 describe('WaterHeaterCard: High Demand (spec 020)', () => {
-  const SWITCH_PATH = '*/api/admin/locations/:id/water-heater/high-demand'
+  const SWITCH_PATH = '*/api/locations/:id/water-heater/high-demand'
   const ON_UNTIL = '2026-11-27T05:21:13Z'
   const on = () =>
     state({
@@ -203,7 +203,11 @@ describe('WaterHeaterCard: High Demand (spec 020)', () => {
   })
 
   /** The heater's state (asked for counted), as the given roles. */
-  function showAs(roles: string[], body: WaterHeaterState = state()) {
+  function showAs(
+    roles: string[],
+    body: WaterHeaterState = state(),
+    locationRole?: 'Owner' | 'Viewer',
+  ) {
     const reads = { count: 0 }
     server.use(
       http.get(PATH, () => {
@@ -213,7 +217,7 @@ describe('WaterHeaterCard: High Demand (spec 020)', () => {
     )
     renderWithQuery(
       <AuthContext.Provider value={authAs(roles)}>
-        <WaterHeaterCard locationId="loc-1" />
+        <WaterHeaterCard locationId="loc-1" locationRole={locationRole} />
       </AuthContext.Provider>,
     )
     return reads
@@ -232,6 +236,19 @@ describe('WaterHeaterCard: High Demand (spec 020)', () => {
   }
 
   const highDemand = () => screen.findByRole('switch', { name: 'High Demand' })
+
+  it('is shown to a power user who owns the location (spec 025)', async () => {
+    showAs(['User', 'PowerUser'], state(), 'Owner')
+
+    expect(await highDemand()).toBeInTheDocument()
+  })
+
+  it('is not shown to a power user who only views the location', async () => {
+    showAs(['User', 'PowerUser'], on(), 'Viewer')
+
+    expect(await screen.findByText('High Demand')).toBeInTheDocument()
+    expect(screen.queryByRole('switch')).not.toBeInTheDocument()
+  })
 
   it('is not shown to a user who is not an Admin, who still sees the mode', async () => {
     showAs(['User'], on())
@@ -360,7 +377,7 @@ describe('WaterHeaterCard: High Demand (spec 020)', () => {
     const region = screen.getByRole('region', { name: 'Water heater' })
     expect(
       await within(region).findByText(
-        "The heater's OSO key must be reconnected under Admin → Locations.",
+        "The heater's OSO key must be connected again: edit the location and replace the water heater.",
       ),
     ).toBeInTheDocument()
 

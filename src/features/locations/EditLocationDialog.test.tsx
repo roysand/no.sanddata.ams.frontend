@@ -30,6 +30,10 @@ function setup(location = home) {
       return HttpResponse.json({ ...location, ...(body as object) })
     }),
     http.get('*/api/locations', () => HttpResponse.json([location])),
+    // No water heater connected.
+    http.get('*/api/locations/loc-1/water-heater/settings', () =>
+      HttpResponse.json({ code: 'WaterHeater.NotFound' }, { status: 404 }),
+    ),
   )
   renderWithQuery(<EditLocationDialog location={location} onClose={onClose} />)
   return { bodies, onClose }
@@ -43,7 +47,7 @@ describe('EditLocationDialog', () => {
     const name = screen.getByLabelText('Name')
     await u.clear(name)
     await u.type(name, 'Main house')
-    await u.click(screen.getByRole('button', { name: 'Save' }))
+    await u.click(screen.getByRole('button', { name: 'Save location' }))
 
     await vi.waitFor(() => expect(onClose).toHaveBeenCalled())
     expect(bodies).toEqual([{ name: 'Main house', address: 'Storgata 1', isActive: true }])
@@ -67,7 +71,7 @@ describe('EditLocationDialog', () => {
     await u.clear(screen.getByLabelText('Name'))
     await u.clear(screen.getByLabelText('Address'))
     await u.type(screen.getByLabelText('Address'), 'x'.repeat(101))
-    await u.click(screen.getByRole('button', { name: 'Save' }))
+    await u.click(screen.getByRole('button', { name: 'Save location' }))
 
     expect(await screen.findByText('Name is required')).toBeInTheDocument()
     expect(screen.getByText('Address must be at most 100 characters')).toBeInTheDocument()
@@ -79,13 +83,13 @@ describe('EditLocationDialog', () => {
     const { bodies, onClose } = setup()
 
     await u.click(screen.getByRole('checkbox', { name: 'Active' }))
-    await u.click(screen.getByRole('button', { name: 'Save' }))
+    await u.click(screen.getByRole('button', { name: 'Save location' }))
     expect(await screen.findByText('Deactivate Home?')).toBeInTheDocument()
 
     await u.click(screen.getByRole('button', { name: 'Keep active' }))
     expect(bodies).toEqual([])
 
-    await u.click(screen.getByRole('button', { name: 'Save' }))
+    await u.click(screen.getByRole('button', { name: 'Save location' }))
     await u.click(await screen.findByRole('button', { name: 'Deactivate' }))
 
     await vi.waitFor(() => expect(onClose).toHaveBeenCalled())
@@ -97,7 +101,7 @@ describe('EditLocationDialog', () => {
     const { bodies, onClose } = setup({ ...home, isActive: false })
 
     await u.click(screen.getByRole('checkbox', { name: 'Active' }))
-    await u.click(screen.getByRole('button', { name: 'Save' }))
+    await u.click(screen.getByRole('button', { name: 'Save location' }))
 
     await vi.waitFor(() => expect(onClose).toHaveBeenCalled())
     expect(screen.queryByText(/Deactivate/)).not.toBeInTheDocument()
@@ -116,10 +120,17 @@ describe('EditLocationDialog', () => {
       ),
     )
 
-    await u.click(screen.getByRole('button', { name: 'Save' }))
+    await u.click(screen.getByRole('button', { name: 'Save location' }))
 
     expect(await screen.findByRole('alert')).toHaveTextContent(
       'You can no longer edit this location',
     )
+  })
+
+  it("offers to connect the location's water heater (spec 025)", async () => {
+    setup()
+
+    expect(await screen.findByText('No water heater connected')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Connect' })).toBeInTheDocument()
   })
 })

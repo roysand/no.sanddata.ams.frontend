@@ -5,7 +5,7 @@ import { ApiError } from '../../lib/apiClient'
 import { useHighDemand } from './hooks'
 import type { WaterHeaterState } from './types'
 
-/** What a failed switch means for the Admin (spec 020, research R4). */
+/** What a failed switch means for the one who may switch it (spec 020, research R4). */
 function failureText(error: unknown): string {
   if (error instanceof ApiError) {
     if (error.status === 503) {
@@ -14,7 +14,7 @@ function failureText(error: unknown): string {
     if (error.code === 'WaterHeater.HighDemandNotOffered')
       return 'OSO no longer offers High Demand.'
     if (error.code === 'WaterHeater.Rejected' || error.code === 'WaterHeater.KeyUnreadable') {
-      return "The heater's OSO key must be reconnected under Admin → Locations."
+      return "The heater's OSO key must be connected again: edit the location and replace the water heater."
     }
   }
   return error instanceof Error ? error.message : 'The switch failed.'
@@ -24,7 +24,7 @@ const isNotOffered = (error: unknown) =>
   error instanceof ApiError && error.code === 'WaterHeater.HighDemandNotOffered'
 
 /**
- * The water heater's High Demand switch, for Admins (spec 020): on while the heater reports High Demand ("Supercharge"
+ * The water heater's High Demand switch, for the owner if a PowerUser, and Admins (spec 020, spec 025): on while the heater reports High Demand ("Supercharge"
  * in OSO's status). While a switch is in flight it shows the value being sent and can't be pressed again; a failure is
  * never retried, so a second "on" can't restart the 24 hours.
  */

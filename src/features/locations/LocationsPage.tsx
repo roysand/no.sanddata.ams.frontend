@@ -13,8 +13,10 @@ import {
 import { canSetUpLocations, useRoles } from '../auth/roles'
 import { canEdit, ownedLocations } from './access'
 import { EditLocationDialog } from './EditLocationDialog'
+import { ApiError } from '../../lib/apiClient'
+import { ConfirmMeterOffDialog } from './ConfirmMeterOffDialog'
 import { EditMeterCommentDialog } from './EditMeterCommentDialog'
-import { useCreateMeter, useCreateOwnLocation, useLocations } from './hooks'
+import { useCreateMeter, useCreateOwnLocation, useLocations, useSetMeterActive } from './hooks'
 import { LocationForm } from './LocationForm'
 import { MeterForm } from './MeterForm'
 import {
@@ -39,6 +41,19 @@ export function LocationsPage() {
   // Ids, not objects: the dialogs read the live data, and one for a location that is no longer ours closes itself.
   const [editingId, setEditingId] = useState<string | null>(null)
   const [commentMeterId, setCommentMeterId] = useState<string | null>(null)
+  const [offMeterId, setOffMeterId] = useState<string | null>(null)
+  const meterActive = useSetMeterActive()
+  const [meterError, setMeterError] = useState<string | null>(null)
+
+  const setActive = async (id: string, isActive: boolean) => {
+    setMeterError(null)
+    try {
+      await meterActive.mutateAsync({ id, isActive })
+      setOffMeterId(null)
+    } catch (error) {
+      setMeterError(error instanceof ApiError ? error.message : 'Could not change the meter')
+    }
+  }
 
   if (isLoading) return <p className="text-center text-sm text-muted-foreground">Loading…</p>
   if (error || !locations) {
@@ -59,6 +74,10 @@ export function LocationsPage() {
     .filter(mayEdit)
     .flatMap((l) => l.meters)
     .find((m) => m.id === commentMeterId)
+  const offMeter: MeterSummary | undefined = locations
+    .filter(mayEdit)
+    .flatMap((l) => l.meters)
+    .find((m) => m.id === offMeterId)
 
   const atLimit = hasReachedLocationLimit(ownedLocations(locations).length)
 
@@ -72,6 +91,12 @@ export function LocationsPage() {
           </Button>
         )}
       </div>
+      {/* A refused "Turn on"; a refused "Turn off" shows in its own dialog. */}
+      {meterError && !offMeter && (
+        <p className="text-sm text-destructive" role="alert">
+          {meterError}
+        </p>
+      )}
       {mayAdd && atLimit && (
         <p className="text-sm text-foreground" role="status">
           {LOCATION_LIMIT_MESSAGE}
@@ -125,20 +150,46 @@ export function LocationsPage() {
             ) : (
               <ul className="space-y-1 text-sm">
                 {location.meters.map((meter) => (
-                  <li key={meter.id} className="flex items-center gap-2">
+                  <li key={meter.id} className="flex flex-wrap items-center gap-2">
                     <span>
                       {meter.deviceId}
                       {meter.comment ? ` · ${meter.comment}` : ''}
                     </span>
+                    {!meter.isActive && <Badge variant="outline">Off</Badge>}
                     {mayEdit(location) && (
-                      <Button
-                        variant="ghost"
-                        size="sm"
-                        aria-label={`Edit comment for ${meter.deviceId}`}
-                        onClick={() => setCommentMeterId(meter.id)}
-                      >
-                        Edit comment
-                      </Button>
+                      <>
+                        <Button
+                          variant="ghost"
+                          size="sm"
+                          aria-label={`Edit comment for ${meter.deviceId}`}
+                          onClick={() => setCommentMeterId(meter.id)}
+                        >
+                          Edit comment
+                        </Button>
+                        {meter.isActive ? (
+                          <Button
+                            variant="ghost"
+                            size="sm"
+                            aria-label={`Turn off ${meter.deviceId}`}
+                            onClick={() => {
+                              setMeterError(null)
+                              setOffMeterId(meter.id)
+                            }}
+                          >
+                            Turn off
+                          </Button>
+                        ) : (
+                          <Button
+                            variant="ghost"
+                            size="sm"
+                            aria-label={`Turn on ${meter.deviceId}`}
+                            disabled={meterActive.isPending}
+                            onClick={() => setActive(meter.id, true)}
+                          >
+                            Turn on
+                          </Button>
+                        )}
+                      </>
                     )}
                   </li>
                 ))}
@@ -152,6 +203,15 @@ export function LocationsPage() {
       {editing && <EditLocationDialog location={editing} onClose={() => setEditingId(null)} />}
       {commentMeter && (
         <EditMeterCommentDialog meter={commentMeter} onClose={() => setCommentMeterId(null)} />
+      )}
+      {offMeter && (
+        <ConfirmMeterOffDialog
+          deviceId={offMeter.deviceId}
+          isPending={meterActive.isPending}
+          error={meterError}
+          onConfirm={() => setActive(offMeter.id, false)}
+          onCancel={() => setOffMeterId(null)}
+        />
       )}
       {meterFor && <AddOwnMeterDialog location={meterFor} onClose={() => setMeterFor(null)} />}
     </div>

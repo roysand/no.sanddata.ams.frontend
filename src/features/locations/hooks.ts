@@ -3,6 +3,7 @@ import {
   createMeter,
   createOwnLocation,
   getLocations,
+  setMeterActive,
   updateMeterComment,
   updateOwnLocation,
 } from './api'
@@ -53,6 +54,14 @@ export function useUpdateMeterComment() {
   const refresh = useRefreshLocations()
   return useMutation({
     mutationFn: (v: { id: string; comment: string | null }) => updateMeterComment(v.id, v.comment),
+    onSuccess: refresh,
+  })
+}
+
+export function useSetMeterActive() {
+  const refresh = useRefreshLocations()
+  return useMutation({
+    mutationFn: (v: { id: string; isActive: boolean }) => setMeterActive(v.id, v.isActive),
     onSuccess: refresh,
   })
 }

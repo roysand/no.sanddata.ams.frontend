@@ -236,11 +236,11 @@ export function getHotWater(locationId: string, period: HotWaterPeriod, date: st
 }
 
 /**
- * Turns the water heater's High Demand on (24 hours) or off (API spec 022, Admin only). Never retried: a second "on"
- * could restart the 24 hours.
+ * Turns the water heater's High Demand on (24 hours) or off (API spec 022). The owner route (spec 025): a PowerUser who
+ * owns the location, or an Admin. Never retried: a second "on" could restart the 24 hours.
  */
 export function setHighDemand(locationId: string, on: boolean) {
-  const path = `/api/admin/locations/${locationId}/water-heater/high-demand`
+  const path = `/api/locations/${locationId}/water-heater/high-demand`
   return on ? api.put<HighDemandAnswer>(path) : api.delete<HighDemandAnswer>(path)
 }
 

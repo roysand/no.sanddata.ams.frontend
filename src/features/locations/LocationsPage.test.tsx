@@ -1,4 +1,5 @@
 import { screen, within } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
 import { http, HttpResponse } from 'msw'
 import { server } from '../../test/server'
 import { renderWithQuery } from '../../test/render'
@@ -106,5 +107,55 @@ describe('LocationsPage roles', () => {
       ),
     ).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: 'Add location' })).not.toBeInTheDocument()
+  })
+
+  it('lets a power user turn a meter off after confirming, and on again (spec 025)', async () => {
+    const meter = { id: 'm1', locationId: 'l1', deviceId: 'AA:BB', comment: null, isActive: true }
+    let meters = [meter]
+    const bodies: unknown[] = []
+    server.use(
+      http.get('*/api/locations', () =>
+        HttpResponse.json([{ ...location('l1', 'Home', 'Owner'), meters }]),
+      ),
+      http.put('*/api/meters/m1/active', async ({ request }) => {
+        const body = (await request.json()) as { isActive: boolean }
+        bodies.push(body)
+        meters = [{ ...meter, isActive: body.isActive }]
+        return HttpResponse.json(meters[0])
+      }),
+    )
+    const u = userEvent.setup()
+    renderWithQuery(<LocationsPage />, { roles: POWER_USER })
+
+    await u.click(await screen.findByRole('button', { name: 'Turn off AA:BB' }))
+    await u.click(await screen.findByRole('button', { name: 'Turn off meter' }))
+
+    expect(await screen.findByText('Off')).toBeInTheDocument()
+    await u.click(screen.getByRole('button', { name: 'Turn on AA:BB' }))
+
+    await vi.waitFor(() => expect(bodies).toEqual([{ isActive: false }, { isActive: true }]))
+    await vi.waitFor(() => expect(screen.queryByText('Off')).not.toBeInTheDocument())
+  })
+
+  it('sends nothing when turning a meter off is cancelled', async () => {
+    const meter = { id: 'm1', locationId: 'l1', deviceId: 'AA:BB', comment: null, isActive: true }
+    let called = false
+    server.use(
+      http.get('*/api/locations', () =>
+        HttpResponse.json([{ ...location('l1', 'Home', 'Owner'), meters: [meter] }]),
+      ),
+      http.put('*/api/meters/m1/active', () => {
+        called = true
+        return HttpResponse.json(meter)
+      }),
+    )
+    const u = userEvent.setup()
+    renderWithQuery(<LocationsPage />, { roles: POWER_USER })
+
+    await u.click(await screen.findByRole('button', { name: 'Turn off AA:BB' }))
+    await u.click(await screen.findByRole('button', { name: 'Keep on' }))
+
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+    expect(called).toBe(false)
   })
 })

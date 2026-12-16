@@ -39,3 +39,11 @@ export function updateOwnLocation(
 export function updateMeterComment(id: string, comment: string | null) {
   return api.put<Meter>(`/api/meters/${id}`, { comment })
 }
+
+/**
+ * Turns a meter off or on again (spec 025): the owner if a PowerUser, or an Admin. An off meter's readings are refused;
+ * its history is kept.
+ */
+export function setMeterActive(id: string, isActive: boolean) {
+  return api.put<Meter>(`/api/meters/${id}/active`, { isActive })
+}

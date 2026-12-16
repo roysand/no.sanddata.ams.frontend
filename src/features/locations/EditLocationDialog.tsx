@@ -8,11 +8,14 @@ import {
   Dialog,
   DialogContent,
   DialogDescription,
+  DialogFooter,
   DialogHeader,
   DialogTitle,
 } from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
+// The admin slice's section, on the owner routes (spec 025): one component for both.
+import { WaterHeaterSection } from '../admin/WaterHeaterSection'
 import { ConfirmDeactivateDialog } from './ConfirmDeactivateDialog'
 import { useUpdateOwnLocation } from './hooks'
 import { ownerLocationSchema, type OwnerLocationFormValues } from './schema'
@@ -20,10 +23,12 @@ import { toFormServerError } from './serverErrors'
 import type { LocationSummary } from './types'
 
 const FIELDS = ['name', 'address'] as const
+const FORM_ID = 'owner-location-form'
 
 /**
- * An owner changes name, address and the active flag. Serial number, price zone and the Norgespris agreement
- * are shown as text only (an administrator changes them), and the sensor key is never part of this screen.
+ * An owner who is a PowerUser changes name, address and the active flag, and connects the water heater (spec 025).
+ * Serial number, price zone and the Norgespris agreement are shown as text only (an administrator changes them), and
+ * the sensor key is never part of this screen.
  */
 export function EditLocationDialog({
   location,
@@ -80,7 +85,8 @@ export function EditLocationDialog({
   return (
     <>
       <Dialog open onOpenChange={(open) => !open && onClose()}>
-        <DialogContent>
+        {/* Taller than a phone screen with the water heater, so it scrolls inside the viewport. */}
+        <DialogContent className="max-h-[90dvh] overflow-y-auto">
           <DialogHeader>
             <DialogTitle>Edit {location.name}</DialogTitle>
             <DialogDescription>
@@ -89,7 +95,7 @@ export function EditLocationDialog({
             </DialogDescription>
           </DialogHeader>
 
-          <form onSubmit={handleSubmit(submit)} className="space-y-4" noValidate>
+          <form id={FORM_ID} onSubmit={handleSubmit(submit)} className="space-y-4" noValidate>
             <div className="space-y-2">
               <Label htmlFor="name">Name</Label>
               <Input id="name" autoComplete="off" {...register('name')} />
@@ -126,17 +132,26 @@ export function EditLocationDialog({
               />
               <Label htmlFor="isActive">Active</Label>
             </div>
-
-            {serverError && (
-              <p className="text-sm text-destructive" role="alert">
-                {serverError}
-              </p>
-            )}
-
-            <Button type="submit" disabled={update.isPending}>
-              {update.isPending ? 'Saving…' : 'Save'}
-            </Button>
           </form>
+
+          {/* Saves on its own, in its own dialogs; the footer is for the fields above. */}
+          <WaterHeaterSection location={location} />
+
+          {/* Next to the buttons, so a refusal is seen where Save was pressed. */}
+          {serverError && (
+            <p className="text-sm text-destructive" role="alert">
+              {serverError}
+            </p>
+          )}
+
+          <DialogFooter>
+            <Button type="button" variant="outline" onClick={onClose}>
+              Cancel
+            </Button>
+            <Button type="submit" form={FORM_ID} disabled={update.isPending}>
+              {update.isPending ? 'Saving…' : 'Save location'}
+            </Button>
+          </DialogFooter>
         </DialogContent>
       </Dialog>
 

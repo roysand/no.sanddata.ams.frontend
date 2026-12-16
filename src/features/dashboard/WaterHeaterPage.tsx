@@ -50,7 +50,7 @@ export function WaterHeaterPage() {
 
   return (
     <div className="space-y-4">
-      <WaterHeaterCard locationId={selected.id} />
+      <WaterHeaterCard locationId={selected.id} locationRole={selected.role} />
       {/* Not before the state has said there is a heater, so a location without one makes no extra requests. */}
       {!state.isLoading && <HeaterUsageCard locationId={selected.id} />}
       {!state.isLoading && <WaterHeaterEnergyCard locationId={selected.id} />}
