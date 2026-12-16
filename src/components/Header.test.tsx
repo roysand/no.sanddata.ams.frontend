@@ -104,6 +104,17 @@ describe('Header', () => {
     )
   })
 
+  it('offers to change your own name and password in the account panel (spec 025)', async () => {
+    const user = userEvent.setup()
+    renderHeader(['User'])
+
+    await user.click(screen.getByRole('button', { name: /Account/ }))
+    await user.click(screen.getByRole('button', { name: 'Change password' }))
+
+    expect(await screen.findByRole('dialog', { name: 'Change password' })).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Sign out' })).not.toBeInTheDocument()
+  })
+
   it('opens the account panel from the user chip and signs out', async () => {
     const logout = vi.fn()
     const user = userEvent.setup()

@@ -197,6 +197,7 @@ export function Header() {
         onOpenChange={(open) => !open && setPanel(null)}
         email={email ?? ''}
         roleLabel={ROLE_LABELS[mainRole(roles)]}
+        isAdmin={isAdmin}
         onSignOut={logout}
       />
       {isAdmin && (
