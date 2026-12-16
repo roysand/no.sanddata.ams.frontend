@@ -14,6 +14,7 @@ const auth: AuthContextValue = {
   roles: ['Admin'],
   login: async () => {},
   logout: () => {},
+  mustChangePassword: false,
 }
 
 const roy: AdminUser = {

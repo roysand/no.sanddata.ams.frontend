@@ -19,6 +19,8 @@ const location = (id: string, name: string, role: LocationRole): LocationSummary
   includeEvCharger: false,
 })
 
+const POWER_USER = ['User', 'PowerUser']
+
 function card(name: string) {
   return screen.getByText(name).closest('[data-slot="card"]') as HTMLElement
 }
@@ -30,7 +32,7 @@ describe('LocationsPage roles', () => {
         HttpResponse.json([location('l1', 'Home', 'Owner'), location('l2', 'Cabin', 'Viewer')]),
       ),
     )
-    renderWithQuery(<LocationsPage />)
+    renderWithQuery(<LocationsPage />, { roles: POWER_USER })
 
     await screen.findByText('Cabin')
 
@@ -56,7 +58,7 @@ describe('LocationsPage roles', () => {
         ]),
       ),
     )
-    renderWithQuery(<LocationsPage />)
+    renderWithQuery(<LocationsPage />, { roles: POWER_USER })
 
     await screen.findByText('Cabin')
 
@@ -75,10 +77,34 @@ describe('LocationsPage roles', () => {
         HttpResponse.json(['a', 'b', 'c', 'd'].map((id) => location(id, `Shared ${id}`, 'Viewer'))),
       ),
     )
-    renderWithQuery(<LocationsPage />)
+    renderWithQuery(<LocationsPage />, { roles: POWER_USER })
 
     await screen.findByText('Shared a')
     expect(screen.getByRole('button', { name: 'Add location' })).toBeEnabled()
     expect(screen.queryByText(/maximum of 4 locations/)).not.toBeInTheDocument()
+  })
+
+  it('offers a User nothing to change, also on a location linked to them as owner (spec 025)', async () => {
+    server.use(
+      http.get('*/api/locations', () =>
+        HttpResponse.json([location('l1', 'Home', 'Owner'), location('l2', 'Cabin', 'Viewer')]),
+      ),
+    )
+    renderWithQuery(<LocationsPage />, { roles: ['User'] })
+
+    await screen.findByText('Cabin')
+    expect(screen.queryByRole('button')).not.toBeInTheDocument()
+  })
+
+  it('tells a User without locations to ask an administrator', async () => {
+    server.use(http.get('*/api/locations', () => HttpResponse.json([])))
+    renderWithQuery(<LocationsPage />, { roles: ['User'] })
+
+    expect(
+      await screen.findByText(
+        'No locations are shared with you yet. Ask an administrator to give you access.',
+      ),
+    ).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Add location' })).not.toBeInTheDocument()
   })
 })

@@ -12,6 +12,7 @@ const auth = (roles: string[]): AuthContextValue => ({
   roles,
   login: async () => {},
   logout: () => {},
+  mustChangePassword: false,
 })
 
 // Spot: (1.58 + 0.02 + 0.30 + 0.0813) x 1.25 = 2.476625.   Norgespris: (0.40 + 0 + 0.30 + 0.0813) x 1.25 = 0.976625.

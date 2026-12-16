@@ -350,6 +350,7 @@ describe('WarningBanner and the Now cards', () => {
     roles: ['User'],
     login: async () => {},
     logout: () => {},
+    mustChangePassword: false,
   }
 
   it('shares the capacity figures with the card: one request each, and leaves the bill to its card', async () => {

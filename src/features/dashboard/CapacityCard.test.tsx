@@ -16,6 +16,7 @@ const auth = (roles: string[]): AuthContextValue => ({
   roles,
   login: async () => {},
   logout: () => {},
+  mustChangePassword: false,
 })
 
 // The October 2026 Elvia bill of the holiday home: peaks 6.2, 5.1 and 4.9 kW, step 5-10 kW, 336 kr + 84 kr VAT.

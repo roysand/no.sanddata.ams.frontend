@@ -14,6 +14,7 @@ const auth = (roles: string[]): AuthContextValue => ({
   roles,
   login: async () => {},
   logout: () => {},
+  mustChangePassword: false,
 })
 
 const item = (patch: Partial<KeyReminder>): KeyReminder => ({

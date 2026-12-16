@@ -22,6 +22,7 @@ const authAs = (roles: string[]): AuthContextValue => ({
   roles,
   login: async () => {},
   logout: () => {},
+  mustChangePassword: false,
 })
 
 const home = (hasWaterHeater?: boolean) => ({

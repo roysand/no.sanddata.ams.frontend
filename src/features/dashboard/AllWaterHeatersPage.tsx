@@ -1,5 +1,5 @@
 import { Navigate } from 'react-router-dom'
-import { heaterLocations, SELF_SERVICE_ENABLED, useSelectedLocation } from '../locations'
+import { heaterLocations, useSelectedLocation, useSelfService } from '../locations'
 import { Card, CardContent } from '@/components/ui/card'
 import { Skeleton } from '@/components/ui/skeleton'
 import { AllHeatersEnergyCard } from './AllHeatersEnergyCard'
@@ -13,6 +13,7 @@ import { HeaterRows } from './HeaterRows'
  */
 export function AllWaterHeatersPage() {
   const { all, active, select, isLoading, error } = useSelectedLocation()
+  const selfService = useSelfService()
 
   if (isLoading) return <Skeleton className="h-64 w-full rounded-xl" aria-busy="true" />
   if (error) {
@@ -22,7 +23,7 @@ export function AllWaterHeatersPage() {
       </Card>
     )
   }
-  if (all.length === 0 && SELF_SERVICE_ENABLED) return <Navigate to="/setup" replace />
+  if (all.length === 0 && selfService) return <Navigate to="/setup" replace />
 
   const heaters = heaterLocations(active)
   if (heaters.length < 2) return <Navigate to="/water-heater" replace />

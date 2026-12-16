@@ -1,16 +1,12 @@
 import { z } from 'zod'
+import { passwordRule } from '../auth/schema'
 import { addYearsToDate, osloToday } from '../dashboard'
 import { decimalsOf, parseAmount } from './norgesPris'
 import { percentDecimals, percentToFraction } from './pricing'
 import type { CapacityStepTableInput, PriceRateKind } from './types'
 
 // Same rules as the API's password validator, so mistakes are caught before the request.
-const password = z
-  .string()
-  .min(10, 'Password must be at least 10 characters')
-  .regex(/[A-Z]/, 'Password must contain at least one uppercase letter')
-  .regex(/[a-z]/, 'Password must contain at least one lowercase letter')
-  .regex(/[0-9]/, 'Password must contain at least one number')
+const password = passwordRule
 
 export const createUserSchema = z.object({
   firstName: z.string().min(1, 'First name is required').max(100),

@@ -10,6 +10,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from '@/components/ui/dialog'
+import { canSetUpLocations, useRoles } from '../auth/roles'
 import { canEdit, ownedLocations } from './access'
 import { EditLocationDialog } from './EditLocationDialog'
 import { EditMeterCommentDialog } from './EditMeterCommentDialog'
@@ -32,6 +33,7 @@ const METER_FIELDS = ['locationId', 'deviceId', 'comment'] as const
 /** The user's own locations with their meters, and the actions to add more. */
 export function LocationsPage() {
   const { data: locations, isLoading, error } = useLocations()
+  const roles = useRoles()
   const [adding, setAdding] = useState(false)
   const [meterFor, setMeterFor] = useState<LocationSummary | null>(null)
   // Ids, not objects: the dialogs read the live data, and one for a location that is no longer ours closes itself.
@@ -49,9 +51,12 @@ export function LocationsPage() {
     )
   }
 
-  const editing = locations.find((l) => l.id === editingId && canEdit(l))
+  const mayEdit = (location: LocationSummary) => canEdit(location, roles)
+  // Spec 025: only a PowerUser or an Admin may create locations; a User only looks at the shared ones.
+  const mayAdd = canSetUpLocations(roles)
+  const editing = locations.find((l) => l.id === editingId && mayEdit(l))
   const commentMeter: MeterSummary | undefined = locations
-    .filter(canEdit)
+    .filter(mayEdit)
     .flatMap((l) => l.meters)
     .find((m) => m.id === commentMeterId)
 
@@ -61,11 +66,13 @@ export function LocationsPage() {
     <div className="mx-auto flex max-w-4xl flex-col gap-4">
       <div className="flex items-center justify-between">
         <h1 className="text-xl font-semibold text-foreground">My locations</h1>
-        <Button onClick={() => setAdding(true)} disabled={atLimit}>
-          Add location
-        </Button>
+        {mayAdd && (
+          <Button onClick={() => setAdding(true)} disabled={atLimit}>
+            Add location
+          </Button>
+        )}
       </div>
-      {atLimit && (
+      {mayAdd && atLimit && (
         <p className="text-sm text-foreground" role="status">
           {LOCATION_LIMIT_MESSAGE}
         </p>
@@ -74,7 +81,9 @@ export function LocationsPage() {
       {locations.length === 0 && (
         <Card className="bg-card shadow-lg">
           <CardContent className="pt-6 text-sm text-muted-foreground">
-            You have no locations yet.
+            {mayAdd
+              ? 'You have no locations yet.'
+              : 'No locations are shared with you yet. Ask an administrator to give you access.'}
           </CardContent>
         </Card>
       )}
@@ -85,14 +94,16 @@ export function LocationsPage() {
             <div>
               <CardTitle className="flex items-center gap-2">
                 {location.name}
-                <Badge variant={canEdit(location) ? 'default' : 'secondary'}>{location.role}</Badge>
+                <Badge variant={location.role === 'Owner' ? 'default' : 'secondary'}>
+                  {location.role}
+                </Badge>
                 {!location.isActive && <Badge variant="outline">Inactive</Badge>}
               </CardTitle>
               <p className="text-sm text-muted-foreground">
                 {location.address} · price zone {location.zone}
               </p>
             </div>
-            {canEdit(location) && (
+            {mayEdit(location) && (
               <div className="flex gap-2">
                 <Button
                   variant="outline"
@@ -119,7 +130,7 @@ export function LocationsPage() {
                       {meter.deviceId}
                       {meter.comment ? ` · ${meter.comment}` : ''}
                     </span>
-                    {canEdit(location) && (
+                    {mayEdit(location) && (
                       <Button
                         variant="ghost"
                         size="sm"

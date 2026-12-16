@@ -54,6 +54,7 @@ const admin: AuthContextValue = {
   roles: ['Admin'],
   login: async () => {},
   logout: () => {},
+  mustChangePassword: false,
 }
 
 const part = (kwh: number, cost: number | null): WaterHeaterPart => ({

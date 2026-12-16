@@ -29,6 +29,7 @@ function auth(roles: string[], logout = () => {}): AuthContextValue {
     roles,
     login: async () => {},
     logout,
+    mustChangePassword: false,
   }
 }
 

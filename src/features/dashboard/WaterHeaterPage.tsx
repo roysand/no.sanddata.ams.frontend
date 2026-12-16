@@ -1,5 +1,5 @@
 import { Navigate } from 'react-router-dom'
-import { SELF_SERVICE_ENABLED, useSelectedLocation } from '../locations'
+import { useSelectedLocation, useSelfService } from '../locations'
 import { Card, CardContent } from '@/components/ui/card'
 import { Skeleton } from '@/components/ui/skeleton'
 import { isNotFound, useWaterHeaterState } from './hooks'
@@ -13,6 +13,7 @@ import { WaterHeaterEnergyCard } from './WaterHeaterEnergyCard'
  */
 export function WaterHeaterPage() {
   const { all, selected, isLoading, error } = useSelectedLocation()
+  const selfService = useSelfService()
   // Same query (and cache) as the card; read here only to tell "no heater" apart.
   const state = useWaterHeaterState(selected?.id)
 
@@ -24,7 +25,7 @@ export function WaterHeaterPage() {
       </Card>
     )
   }
-  if (all.length === 0 && SELF_SERVICE_ENABLED) return <Navigate to="/setup" replace />
+  if (all.length === 0 && selfService) return <Navigate to="/setup" replace />
   if (!selected) {
     return (
       <Card>

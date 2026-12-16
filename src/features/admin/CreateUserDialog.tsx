@@ -44,6 +44,7 @@ export function CreateUserDialog({ onClose }: { onClose: () => void }) {
           <DialogTitle>Add user</DialogTitle>
           <DialogDescription>
             The user gets the User role. Link them to a location afterwards so they can see data.
+            Tell them the password yourself; they must choose their own the first time they sign in.
           </DialogDescription>
         </DialogHeader>
 
@@ -71,11 +72,7 @@ export function CreateUserDialog({ onClose }: { onClose: () => void }) {
           </div>
           <div className="space-y-2">
             <Label htmlFor="password">Initial password</Label>
-            <PasswordInput
-              id="password"
-              autoComplete="new-password"
-              {...register('password')}
-            />
+            <PasswordInput id="password" autoComplete="new-password" {...register('password')} />
             {errors.password && (
               <p className="text-sm text-destructive">{errors.password.message}</p>
             )}

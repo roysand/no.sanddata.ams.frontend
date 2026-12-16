@@ -199,6 +199,7 @@ describe('WaterHeaterCard: High Demand (spec 020)', () => {
     roles,
     login: async () => {},
     logout: () => {},
+    mustChangePassword: false,
   })
 
   /** The heater's state (asked for counted), as the given roles. */

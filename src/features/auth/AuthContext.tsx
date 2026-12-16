@@ -18,6 +18,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     isLoading,
     email: session?.email ?? null,
     roles: session?.roles ?? [],
+    mustChangePassword: session?.mustChangePassword ?? false,
     login: async (email, password) => {
       const response = await loginRequest(email, password)
       authStore.setSession({
@@ -25,6 +26,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         refreshToken: response.refreshToken,
         email: response.email,
         roles: response.roles,
+        mustChangePassword: response.mustChangePassword ?? false,
       })
     },
     logout: () => authStore.clearSession(),

@@ -1,6 +1,6 @@
 import { http, HttpResponse } from 'msw'
 import { server } from '../test/server'
-import { refreshAccessToken } from './apiClient'
+import { api, ApiError, refreshAccessToken } from './apiClient'
 import { authStore } from './authStore'
 
 describe('refreshAccessToken', () => {
@@ -35,5 +35,54 @@ describe('refreshAccessToken', () => {
     expect(first).toBe('new')
     expect(second).toBe('new')
     expect(authStore.getSession()?.refreshToken).toBe('refresh-2')
+  })
+})
+
+describe('a password change the API requires (spec 025)', () => {
+  afterEach(() => authStore.clearSession())
+
+  it('marks the session when a call is refused with Auth.PasswordChangeRequired', async () => {
+    authStore.setSession({ accessToken: 'a', refreshToken: 'r', email: 'a@b.no', roles: ['User'] })
+    server.use(
+      http.get('*/api/locations', () =>
+        HttpResponse.json(
+          { code: 'Auth.PasswordChangeRequired', message: 'Change your password first' },
+          { status: 403 },
+        ),
+      ),
+    )
+
+    await expect(api.get('/api/locations')).rejects.toBeInstanceOf(ApiError)
+    expect(authStore.getSession()?.mustChangePassword).toBe(true)
+  })
+
+  it('leaves the session alone for any other 403', async () => {
+    authStore.setSession({ accessToken: 'a', refreshToken: 'r', email: 'a@b.no', roles: ['User'] })
+    server.use(
+      http.get('*/api/locations', () =>
+        HttpResponse.json({ code: 'Forbidden', message: 'No' }, { status: 403 }),
+      ),
+    )
+
+    await expect(api.get('/api/locations')).rejects.toBeInstanceOf(ApiError)
+    expect(authStore.getSession()?.mustChangePassword).toBeUndefined()
+  })
+
+  it('keeps the mark from the refresh answer', async () => {
+    authStore.setSession({ accessToken: 'a', refreshToken: 'r', email: 'a@b.no', roles: ['User'] })
+    server.use(
+      http.post('*/api/auth/refresh', () =>
+        HttpResponse.json({
+          accessToken: 'b',
+          refreshToken: 'r2',
+          accessTokenExpiry: '',
+          refreshTokenExpiry: '',
+          mustChangePassword: true,
+        }),
+      ),
+    )
+
+    await refreshAccessToken()
+    expect(authStore.getSession()?.mustChangePassword).toBe(true)
   })
 })

@@ -35,7 +35,11 @@ interface RefreshTokenResponse {
   refreshToken: string
   accessTokenExpiry: string
   refreshTokenExpiry: string
+  mustChangePassword?: boolean
 }
+
+/** The API refuses every call with this code while the user must choose a new password (spec 025). */
+export const PASSWORD_CHANGE_REQUIRED = 'Auth.PasswordChangeRequired'
 
 let refreshPromise: Promise<string | null> | null = null
 
@@ -72,6 +76,7 @@ async function requestNewAccessToken(): Promise<string | null> {
     refreshToken: data.refreshToken,
     email: current?.email ?? '',
     roles: current?.roles ?? [],
+    mustChangePassword: data.mustChangePassword ?? current?.mustChangePassword ?? false,
   })
   return data.accessToken
 }
@@ -105,6 +110,10 @@ async function request<T>(
 
   if (!response.ok) {
     const body: ApiErrorBody | null = await response.json().catch(() => null)
+    // Shows the change-password screen, also when the mark was set after this session began.
+    if (response.status === 403 && body?.code === PASSWORD_CHANGE_REQUIRED) {
+      authStore.setMustChangePassword(true)
+    }
     throw new ApiError(
       response.status,
       body?.code ?? 'Unknown',
