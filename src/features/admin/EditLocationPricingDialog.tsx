@@ -22,7 +22,8 @@ import {
   SelectTrigger,
   SelectValue,
 } from '@/components/ui/select'
-import { useGridTariffs, useSetLocationPricing } from './hooks'
+import { useRoles } from '../auth/roles'
+import { useSetLocationPricing, useTariffChoices } from './hooks'
 import { amountOf } from './norgesPris'
 import { locationPricingSchema, NO_TARIFF, type LocationPricingFormValues } from './schema'
 import type { LocationPricing } from './types'
@@ -56,7 +57,9 @@ export function EditLocationPricingDialog({
   location: LocationPricing
   onClose: () => void
 }) {
-  const tariffs = useGridTariffs()
+  const tariffs = useTariffChoices()
+  // The Grid tariffs page is the Admin's; a PowerUser is only told there are none (spec 025).
+  const isAdmin = useRoles().includes('Admin')
   const { mutateAsync } = useSetLocationPricing()
   const [serverError, setServerError] = useState<string | null>(null)
   const [feeError, setFeeError] = useState<string | null>(null)
@@ -143,10 +146,16 @@ export function EditLocationPricingDialog({
             {noTariffsYet && (
               <p className="text-sm text-muted-foreground">
                 No tariffs yet.{' '}
-                <Link to="/admin/grid-tariffs" className="underline">
-                  Add one on the Grid tariffs page
-                </Link>
-                .
+                {isAdmin ? (
+                  <>
+                    <Link to="/admin/grid-tariffs" className="underline">
+                      Add one on the Grid tariffs page
+                    </Link>
+                    .
+                  </>
+                ) : (
+                  'An administrator adds them.'
+                )}
               </p>
             )}
           </div>

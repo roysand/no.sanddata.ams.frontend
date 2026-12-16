@@ -21,6 +21,8 @@ import {
   getAdminLocations,
   getCapacitySteps,
   getGridTariffs,
+  getOwnLocationPricing,
+  getTariffChoices,
   getLocationPricing,
   getNorgesPrisRates,
   getPriceRates,
@@ -47,6 +49,8 @@ const ADMIN_LOCATIONS_KEY = ['admin', 'locations']
 const NORGESPRIS_KEY = ['admin', 'norgespris']
 const LOCATION_PRICING_KEY = ['admin', 'location-pricing']
 const GRID_TARIFFS_KEY = ['admin', 'grid-tariffs']
+const TARIFF_CHOICES_KEY = ['grid-tariffs']
+const OWN_PRICING_KEY = ['location-pricing']
 const PRICE_RATES_KEY = ['admin', 'price-rates']
 const KEY_REMINDERS_KEY = ['admin', 'key-reminders']
 const ONE_HOUR = 60 * 60 * 1000
@@ -157,6 +161,19 @@ export function useGridTariffs() {
   return useQuery({ queryKey: GRID_TARIFFS_KEY, queryFn: getGridTariffs })
 }
 
+/** The tariffs to choose from in the pricing dialog, readable by PowerUsers too (spec 025). */
+export function useTariffChoices() {
+  return useQuery({ queryKey: TARIFF_CHOICES_KEY, queryFn: getTariffChoices })
+}
+
+/** One location's pricing, for its owner's Edit dialog (spec 025). */
+export function useOwnLocationPricing(locationId: string) {
+  return useQuery({
+    queryKey: [...OWN_PRICING_KEY, locationId],
+    queryFn: () => getOwnLocationPricing(locationId),
+  })
+}
+
 export function usePriceRates() {
   return useQuery({ queryKey: PRICE_RATES_KEY, queryFn: getPriceRates })
 }
@@ -176,7 +193,7 @@ function useRefreshAfterPricingChange(...keys: readonly (readonly string[])[]) {
 }
 
 export function useSetLocationPricing() {
-  const refresh = useRefreshAfterPricingChange(LOCATION_PRICING_KEY)
+  const refresh = useRefreshAfterPricingChange(LOCATION_PRICING_KEY, OWN_PRICING_KEY)
   return useMutation({
     mutationFn: (v: { locationId: string; input: LocationPricingInput }) =>
       setLocationPricing(v.locationId, v.input),
@@ -186,7 +203,12 @@ export function useSetLocationPricing() {
 
 /** Tariff and rate changes; the location list shows tariff names, so it is refreshed too. */
 export function useGridTariffActions() {
-  const refresh = useRefreshAfterPricingChange(GRID_TARIFFS_KEY, LOCATION_PRICING_KEY)
+  const refresh = useRefreshAfterPricingChange(
+    GRID_TARIFFS_KEY,
+    TARIFF_CHOICES_KEY,
+    LOCATION_PRICING_KEY,
+    OWN_PRICING_KEY,
+  )
   return {
     create: useMutation({ mutationFn: createGridTariff, onSuccess: refresh }),
     addRate: useMutation({

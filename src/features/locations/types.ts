@@ -92,3 +92,12 @@ export interface Meter {
   comment: string | null
   isActive: boolean
 }
+
+/** Someone with access to a location, as its owner sees them (spec 025). */
+export interface LocationMember {
+  userId: string
+  firstName: string
+  lastName: string
+  email: string
+  role: LocationRole
+}

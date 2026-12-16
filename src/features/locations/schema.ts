@@ -49,8 +49,8 @@ export const meterSchema = z.object({
 export type MeterFormValues = z.infer<typeof meterSchema>
 
 // What an owner may change on their location: the same name and address rules as the API's
-// UpdateLocationValidator, plus the active flag. System fields (serial number, zone, Norgespris, key) are
-// deliberately not part of this schema.
+// UpdateLocationValidator, the active flag, and since spec 025 the price zone and Norgespris agreement. The serial
+// number and the sensor key stay with an administrator, so they are not part of this schema.
 export const ownerLocationSchema = z.object({
   name: z
     .string()
@@ -62,6 +62,8 @@ export const ownerLocationSchema = z.object({
     .trim()
     .min(1, 'Address is required')
     .max(100, 'Address must be at most 100 characters'),
+  zone: z.enum(ZONES, { message: 'Choose a price zone (NO1–NO5)' }),
+  hasNorgesPriceAgreement: z.boolean(),
   isActive: z.boolean(),
 })
 

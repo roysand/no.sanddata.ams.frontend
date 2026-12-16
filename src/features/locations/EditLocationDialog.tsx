@@ -14,21 +14,30 @@ import {
 } from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
-// The admin slice's section, on the owner routes (spec 025): one component for both.
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select'
+// The admin slice's sections, on the owner routes (spec 025): one component for both.
+import { LocationPricesSection } from '../admin/LocationPricesSection'
 import { WaterHeaterSection } from '../admin/WaterHeaterSection'
 import { ConfirmDeactivateDialog } from './ConfirmDeactivateDialog'
 import { useUpdateOwnLocation } from './hooks'
-import { ownerLocationSchema, type OwnerLocationFormValues } from './schema'
+import { ZONES, ownerLocationSchema, type OwnerLocationFormValues } from './schema'
+import { ViewersSection } from './ViewersSection'
 import { toFormServerError } from './serverErrors'
 import type { LocationSummary } from './types'
 
-const FIELDS = ['name', 'address'] as const
+const FIELDS = ['name', 'address', 'zone'] as const
 const FORM_ID = 'owner-location-form'
 
 /**
- * An owner who is a PowerUser changes name, address and the active flag, and connects the water heater (spec 025).
- * Serial number, price zone and the Norgespris agreement are shown as text only (an administrator changes them), and
- * the sensor key is never part of this screen.
+ * An owner who is a PowerUser changes name, address, price zone, Norgespris agreement and the active flag, and sets
+ * up prices, viewers and the water heater (spec 025). The serial number is shown as text only (an administrator
+ * changes it), and the sensor key is never part of this screen.
  */
 export function EditLocationDialog({
   location,
@@ -51,7 +60,13 @@ export function EditLocationDialog({
     formState: { errors },
   } = useForm<OwnerLocationFormValues>({
     resolver: zodResolver(ownerLocationSchema),
-    defaultValues: { name: location.name, address: location.address, isActive: location.isActive },
+    defaultValues: {
+      name: location.name,
+      address: location.address,
+      zone: location.zone as OwnerLocationFormValues['zone'],
+      hasNorgesPriceAgreement: location.hasNorgesPriceAgreement,
+      isActive: location.isActive,
+    },
   })
 
   const save = async (values: OwnerLocationFormValues) => {
@@ -90,8 +105,8 @@ export function EditLocationDialog({
           <DialogHeader>
             <DialogTitle>Edit {location.name}</DialogTitle>
             <DialogDescription>
-              Serial number, price zone and the Norgespris agreement are changed by an
-              administrator.
+              Changing the price zone or the Norgespris agreement changes how past hours are priced.
+              The serial number is changed by an administrator.
             </DialogDescription>
           </DialogHeader>
 
@@ -109,13 +124,47 @@ export function EditLocationDialog({
               )}
             </div>
 
+            <div className="space-y-2">
+              <Label htmlFor="zone">Price zone</Label>
+              <Controller
+                control={control}
+                name="zone"
+                render={({ field }) => (
+                  <Select value={field.value} onValueChange={field.onChange}>
+                    <SelectTrigger id="zone" aria-label="Price zone">
+                      <SelectValue placeholder="Choose a zone" />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {ZONES.map((zone) => (
+                        <SelectItem key={zone} value={zone}>
+                          {zone}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                )}
+              />
+              {errors.zone && <p className="text-sm text-destructive">{errors.zone.message}</p>}
+            </div>
+
+            <div className="flex items-center gap-2">
+              <Controller
+                control={control}
+                name="hasNorgesPriceAgreement"
+                render={({ field }) => (
+                  <Checkbox
+                    id="hasNorgesPriceAgreement"
+                    checked={field.value}
+                    onCheckedChange={(checked) => field.onChange(checked === true)}
+                  />
+                )}
+              />
+              <Label htmlFor="hasNorgesPriceAgreement">Has a Norgespris agreement</Label>
+            </div>
+
             <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1 text-sm">
               <dt className="text-muted-foreground">Serial number</dt>
               <dd>{location.serialNumber}</dd>
-              <dt className="text-muted-foreground">Price zone</dt>
-              <dd>{location.zone}</dd>
-              <dt className="text-muted-foreground">Norgespris agreement</dt>
-              <dd>{location.hasNorgesPriceAgreement ? 'Yes' : 'No'}</dd>
             </dl>
 
             <div className="flex items-center gap-2">
@@ -134,7 +183,11 @@ export function EditLocationDialog({
             </div>
           </form>
 
-          {/* Saves on its own, in its own dialogs; the footer is for the fields above. */}
+          {/* These save on their own, in their own dialogs; the footer is for the fields above. */}
+          <LocationPricesSection location={location} />
+
+          <ViewersSection locationId={location.id} />
+
           <WaterHeaterSection location={location} />
 
           {/* Next to the buttons, so a refusal is seen where Save was pressed. */}

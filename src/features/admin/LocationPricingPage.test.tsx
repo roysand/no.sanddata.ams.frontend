@@ -5,6 +5,8 @@ import { render } from '@testing-library/react'
 import { MemoryRouter } from 'react-router-dom'
 import { http, HttpResponse } from 'msw'
 import { server } from '../../test/server'
+import { authAs } from '../../test/render'
+import { AuthContext } from '../auth/context'
 import { LocationPricingPage } from './LocationPricingPage'
 import type { GridTariff, LocationPricing } from './types'
 
@@ -85,8 +87,10 @@ function setup(
   server.use(
     http.get('*/api/admin/location-pricing', () => HttpResponse.json(locations)),
     http.get('*/api/admin/grid-tariffs', () => HttpResponse.json(tariffs)),
+    // The pricing dialog's choices (spec 025).
+    http.get('*/api/grid-tariffs', () => HttpResponse.json(tariffs)),
     http.get('*/api/admin/locations', () => HttpResponse.json(adminLocations)),
-    http.put('*/api/admin/location-pricing/:id', async ({ params, request }) => {
+    http.put('*/api/locations/:id/pricing', async ({ params, request }) => {
       const body = (await request.json()) as Put['body']
       puts.push({ locationId: String(params.id), body })
       const tariff = tariffs.find((t) => t.id === body.gridTariffId)
@@ -110,11 +114,13 @@ function setup(
   )
   const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } })
   render(
-    <QueryClientProvider client={queryClient}>
-      <MemoryRouter>
-        <LocationPricingPage />
-      </MemoryRouter>
-    </QueryClientProvider>,
+    <AuthContext.Provider value={authAs(['User', 'Admin'])}>
+      <QueryClientProvider client={queryClient}>
+        <MemoryRouter>
+          <LocationPricingPage />
+        </MemoryRouter>
+      </QueryClientProvider>
+    </AuthContext.Provider>,
   )
   return { puts, queryClient }
 }
@@ -308,7 +314,7 @@ describe('LocationPricingPage', () => {
       const u = userEvent.setup()
       setup()
       server.use(
-        http.put('*/api/admin/location-pricing/:id', () =>
+        http.put('*/api/locations/:id/pricing', () =>
           HttpResponse.json(
             {
               code: 'Validation.InvalidMonthlyFee',
@@ -383,7 +389,7 @@ describe('LocationPricingPage', () => {
       const u = userEvent.setup()
       setup()
       server.use(
-        http.put('*/api/admin/location-pricing/:id', () =>
+        http.put('*/api/locations/:id/pricing', () =>
           HttpResponse.json(
             { errors: { generalErrors: ['Grid tariff not found'] } },
             { status: 404 },
