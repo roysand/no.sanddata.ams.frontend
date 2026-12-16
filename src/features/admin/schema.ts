@@ -13,6 +13,7 @@ export const createUserSchema = z.object({
   lastName: z.string().min(1, 'Last name is required').max(100),
   email: z.string().email('Enter a valid email address').max(100),
   password,
+  role: z.enum(['User', 'PowerUser']),
 })
 
 export type CreateUserFormValues = z.infer<typeof createUserSchema>

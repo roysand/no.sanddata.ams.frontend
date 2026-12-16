@@ -13,3 +13,19 @@ export function canSetUpLocations(roles: readonly string[]): boolean {
 export function useRoles(): string[] {
   return useContext(AuthContext)?.roles ?? []
 }
+
+/** The roles an account can have, highest first: Admin includes PowerUser, which includes User. */
+export type AccountRole = 'Admin' | 'PowerUser' | 'User'
+
+/** The highest of the account's roles, the one that says what it may do. */
+export function mainRole(roles: readonly string[]): AccountRole {
+  if (roles.includes('Admin')) return 'Admin'
+  if (roles.includes('PowerUser')) return 'PowerUser'
+  return 'User'
+}
+
+export const ROLE_LABELS: Record<AccountRole, string> = {
+  Admin: 'Administrator',
+  PowerUser: 'Power user',
+  User: 'User',
+}

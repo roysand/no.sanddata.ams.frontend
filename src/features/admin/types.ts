@@ -30,6 +30,8 @@ export interface CreateUserInput {
   lastName: string
   email: string
   password: string
+  /** Spec 025; the API makes the account a User without it. */
+  role?: 'User' | 'PowerUser'
 }
 
 /** Computed by the server from today's date in Norway. */

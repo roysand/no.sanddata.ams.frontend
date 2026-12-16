@@ -59,6 +59,15 @@ export function setAdmin(userId: string, isAdmin: boolean) {
 }
 
 /**
+ * Makes the account a PowerUser, or a User again (spec 025). The API refuses to make an account that owns locations
+ * a User (409 `User.OwnsLocations`).
+ */
+export function setPowerUser(userId: string, isPowerUser: boolean) {
+  const path = `/api/users/${userId}/roles/power-user`
+  return isPowerUser ? api.put<void>(path) : api.delete<void>(path)
+}
+
+/**
  * Without `role` no body is sent, so the API's default (Owner) applies and the original flow is unchanged.
  * Linking again with another role changes the role.
  */

@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { useLocation, useNavigate } from 'react-router-dom'
 import { ChevronDownIcon, MenuIcon, MonitorIcon, MoonIcon, SunIcon } from 'lucide-react'
+import { mainRole, ROLE_LABELS } from '../features/auth/roles'
 import { useAuth } from '../features/auth/useAuth'
 import { heaterLocations, useSelectedLocation } from '../features/locations'
 import { useTheme } from '../app/themeContext'
@@ -62,9 +63,7 @@ export function Header() {
           </span>
           <span className="grid min-w-0 leading-tight">
             <span className="truncate text-sm font-semibold">{email}</span>
-            <span className="text-xs text-muted-foreground">
-              {isAdmin ? 'Administrator' : 'User'}
-            </span>
+            <span className="text-xs text-muted-foreground">{ROLE_LABELS[mainRole(roles)]}</span>
           </span>
         </button>
         <div className="flex shrink-0 gap-2">
@@ -197,7 +196,7 @@ export function Header() {
         open={panel === 'account'}
         onOpenChange={(open) => !open && setPanel(null)}
         email={email ?? ''}
-        roleLabel={isAdmin ? 'Administrator' : 'User'}
+        roleLabel={ROLE_LABELS[mainRole(roles)]}
         onSignOut={logout}
       />
       {isAdmin && (

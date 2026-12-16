@@ -1,6 +1,7 @@
 import { useState, type FormEvent } from 'react'
 import { MoreHorizontal } from 'lucide-react'
 import { ApiError } from '../../lib/apiClient'
+import { canSetUpLocations, mainRole, ROLE_LABELS } from '../auth/roles'
 import { useAuth } from '../auth/useAuth'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
@@ -99,7 +100,7 @@ export function UsersPage() {
                 <TableHeader>
                   <TableRow>
                     <TableHead>User</TableHead>
-                    <TableHead>Roles</TableHead>
+                    <TableHead>Role</TableHead>
                     <TableHead>Locations</TableHead>
                     <TableHead className="w-12" />
                   </TableRow>
@@ -108,6 +109,11 @@ export function UsersPage() {
                   {data.users.map((user) => {
                     const isSelf = user.email.toLowerCase() === myEmail?.toLowerCase()
                     const isAdmin = user.roles.includes('Admin')
+                    const isPowerUser = user.roles.includes('PowerUser')
+                    const role = mainRole(user.roles)
+                    // Spec 025: only a PowerUser or an Admin may own a location (the API answers 409).
+                    const mayOwn = canSetUpLocations(user.roles)
+                    const ownsLocations = user.locationAccess.some((a) => a.role === 'Owner')
 
                     return (
                       <TableRow key={user.id}>
@@ -122,14 +128,10 @@ export function UsersPage() {
                         </TableCell>
                         <TableCell>
                           <div className="flex flex-wrap gap-1">
-                            {user.roles.map((role) => (
-                              <Badge
-                                key={role}
-                                variant={role === 'Admin' ? 'default' : 'secondary'}
-                              >
-                                {role}
-                              </Badge>
-                            ))}
+                            {/* The highest role only: Admin includes PowerUser, which includes User. */}
+                            <Badge variant={role === 'User' ? 'secondary' : 'default'}>
+                              {ROLE_LABELS[role]}
+                            </Badge>
                             {!user.isActive && <Badge variant="outline">Inactive</Badge>}
                           </div>
                         </TableCell>
@@ -152,7 +154,15 @@ export function UsersPage() {
                                   <Button
                                     variant="outline"
                                     size="sm"
-                                    disabled={actions.link.isPending}
+                                    disabled={
+                                      actions.link.isPending ||
+                                      (access.role === 'Viewer' && !mayOwn)
+                                    }
+                                    title={
+                                      access.role === 'Viewer' && !mayOwn
+                                        ? 'Make them a power user first'
+                                        : undefined
+                                    }
                                     aria-label={`Make ${user.email} ${access.role === 'Owner' ? 'viewer' : 'owner'} of ${access.name}`}
                                     onClick={() =>
                                       run(
@@ -201,7 +211,10 @@ export function UsersPage() {
                               </Button>
                             </DropdownMenuTrigger>
                             <DropdownMenuContent align="end">
+                              {/* The new location is linked to the user as owner. */}
                               <DropdownMenuItem
+                                disabled={!mayOwn}
+                                title={!mayOwn ? 'Make them a power user first' : undefined}
                                 onClick={() => setDialog({ kind: 'addLocation', user })}
                               >
                                 Add location
@@ -230,6 +243,27 @@ export function UsersPage() {
                               >
                                 {isAdmin ? 'Remove admin' : 'Make admin'}
                               </DropdownMenuItem>
+                              {/* An Admin may do everything already; PowerUser under it only matters if Admin goes. */}
+                              {!isAdmin && (
+                                <DropdownMenuItem
+                                  disabled={isPowerUser && ownsLocations}
+                                  title={
+                                    isPowerUser && ownsLocations
+                                      ? 'Owns locations: make them viewer there first'
+                                      : undefined
+                                  }
+                                  onClick={() =>
+                                    run(
+                                      actions.powerUser.mutateAsync({
+                                        userId: user.id,
+                                        isPowerUser: !isPowerUser,
+                                      }),
+                                    )
+                                  }
+                                >
+                                  {isPowerUser ? 'Make user' : 'Make power user'}
+                                </DropdownMenuItem>
+                              )}
                               <DropdownMenuItem
                                 disabled={isSelf}
                                 onClick={() =>
