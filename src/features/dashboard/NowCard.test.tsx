@@ -18,6 +18,7 @@ const USER: AuthContextValue = {
   roles: ['User'],
   login: async () => {},
   logout: () => {},
+  mustChangePassword: false,
 }
 
 // A plan at 0,49 kr/kWh: (0.20 + 0.02 + 0.09 + 0.082) x 1.25 = 0.49 and the other at 0,60: (0.2 + 0.09 + 0.082 + 0.108) x 1.25.

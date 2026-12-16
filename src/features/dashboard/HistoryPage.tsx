@@ -1,5 +1,5 @@
 import { Navigate } from 'react-router-dom'
-import { SELF_SERVICE_ENABLED, useSelectedLocation } from '../locations'
+import { useSelectedLocation, useSelfService } from '../locations'
 import { Card, CardContent } from '@/components/ui/card'
 import { Skeleton } from '@/components/ui/skeleton'
 import { BillCard } from './BillCard'
@@ -11,6 +11,7 @@ import { UsageChart } from './UsageChart'
 /** The usage chart given the whole screen, the standby usage, usage by hour and weekday, the bill of each month and the CSV export. */
 export function HistoryPage() {
   const { all, selected, isLoading, error } = useSelectedLocation()
+  const selfService = useSelfService()
 
   if (isLoading) return <Skeleton className="h-96 w-full rounded-xl" aria-busy="true" />
   if (error) {
@@ -20,7 +21,7 @@ export function HistoryPage() {
       </Card>
     )
   }
-  if (all.length === 0 && SELF_SERVICE_ENABLED) return <Navigate to="/setup" replace />
+  if (all.length === 0 && selfService) return <Navigate to="/setup" replace />
   if (!selected) {
     return (
       <Card>

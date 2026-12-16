@@ -1,9 +1,14 @@
 import { canEdit, ownedLocations } from './access'
 
 describe('access', () => {
-  it('lets owners edit and viewers not', () => {
-    expect(canEdit({ role: 'Owner' })).toBe(true)
-    expect(canEdit({ role: 'Viewer' })).toBe(false)
+  it('lets owners who are PowerUsers or Admins edit', () => {
+    expect(canEdit({ role: 'Owner' }, ['User', 'PowerUser'])).toBe(true)
+    expect(canEdit({ role: 'Owner' }, ['User', 'Admin'])).toBe(true)
+  })
+
+  it('does not let viewers edit, nor owners who are only Users (spec 025)', () => {
+    expect(canEdit({ role: 'Viewer' }, ['User', 'PowerUser', 'Admin'])).toBe(false)
+    expect(canEdit({ role: 'Owner' }, ['User'])).toBe(false)
   })
 
   it('keeps only the owned locations', () => {

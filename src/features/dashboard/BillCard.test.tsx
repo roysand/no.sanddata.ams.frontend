@@ -26,6 +26,7 @@ const auth = (roles: string[]): AuthContextValue => ({
   roles,
   login: async () => {},
   logout: () => {},
+  mustChangePassword: false,
 })
 
 // Mid-August 2026 in Oslo: the last finished month is July, the month of the reference invoice.

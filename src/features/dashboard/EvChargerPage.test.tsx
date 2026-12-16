@@ -18,6 +18,7 @@ const authAs = (roles: string[]): AuthContextValue => ({
   roles,
   login: async () => {},
   logout: () => {},
+  mustChangePassword: false,
 })
 
 const location = (patch: Record<string, unknown> = {}) => ({
@@ -288,7 +289,7 @@ describe('EvChargerPage: count the car charger with the house', () => {
           release = () => resolve(HttpResponse.json({ locationId: 'l1', includeInTotals: true }))
         }),
     )
-    renderPage()
+    renderPage(['User', 'PowerUser'])
     const box = await checkbox()
     const before = calls.locations
 
@@ -311,7 +312,7 @@ describe('EvChargerPage: count the car charger with the house', () => {
         { status: 400 },
       ),
     )
-    renderPage()
+    renderPage(['User', 'PowerUser'])
     const box = await checkbox()
 
     await user.click(box)

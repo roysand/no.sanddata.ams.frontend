@@ -1,5 +1,5 @@
 import { Link, Navigate } from 'react-router-dom'
-import { SELF_SERVICE_ENABLED, useSelectedLocation } from '../locations'
+import { useSelectedLocation, useSelfService } from '../locations'
 import { Card, CardContent } from '@/components/ui/card'
 import { Skeleton } from '@/components/ui/skeleton'
 import { CapacityCard } from './CapacityCard'
@@ -14,6 +14,7 @@ import { UsageChart } from './UsageChart'
 
 export function DashboardPage() {
   const { all, selected, isLoading, error } = useSelectedLocation()
+  const selfService = useSelfService()
 
   if (isLoading) {
     return (
@@ -33,7 +34,7 @@ export function DashboardPage() {
   }
 
   if (all.length === 0) {
-    if (SELF_SERVICE_ENABLED) return <Navigate to="/setup" replace />
+    if (selfService) return <Navigate to="/setup" replace />
     return (
       <Card>
         <CardContent className="text-sm text-muted-foreground">

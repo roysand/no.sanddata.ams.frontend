@@ -240,8 +240,14 @@ export function UsersPage() {
                               >
                                 {user.isActive ? 'Deactivate' : 'Activate'}
                               </DropdownMenuItem>
+                              {/* The API refuses it for an Admin (spec 025): each Admin changes their own. */}
                               <DropdownMenuItem
-                                disabled={isSelf}
+                                disabled={isSelf || isAdmin}
+                                title={
+                                  isAdmin && !isSelf
+                                    ? 'Administrators change their own password'
+                                    : undefined
+                                }
                                 onClick={() => setDialog({ kind: 'password', user })}
                               >
                                 Reset password

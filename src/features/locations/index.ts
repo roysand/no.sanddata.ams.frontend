@@ -1,8 +1,8 @@
 // Public surface of the locations slice; other slices import from here, never from internal files.
 export { useLocations, useCreateMeter, useCreateOwnLocation } from './hooks'
 
-/** Self-service setup needs `POST /api/locations`, deployed 2026-10-09. Set to false to ship it dark. */
-export const SELF_SERVICE_ENABLED = true
+export { SELF_SERVICE_ENABLED } from './flags'
+export { useSelfService } from './selfService'
 
 export { LocationForm } from './LocationForm'
 export { MeterForm } from './MeterForm'

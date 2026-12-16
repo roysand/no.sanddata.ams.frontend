@@ -26,7 +26,7 @@ const location = (id: string, name: string, role: 'Owner' | 'Viewer') => ({
   meters: [],
 })
 
-function renderDashboard() {
+function renderDashboard(roles = ['User', 'PowerUser']) {
   return renderWithQuery(
     <MemoryRouter initialEntries={['/']}>
       <Routes>
@@ -34,17 +34,26 @@ function renderDashboard() {
         <Route path="/setup" element={<p>Setup page</p>} />
       </Routes>
     </MemoryRouter>,
+    { roles },
   )
 }
 
 describe('DashboardPage', () => {
   beforeEach(() => localStorage.clear())
 
-  it('sends a user without locations to the setup', async () => {
+  it('sends a PowerUser without locations to the setup', async () => {
     server.use(http.get('*/api/locations', () => HttpResponse.json([])))
     renderDashboard()
 
     expect(await screen.findByText('Setup page')).toBeInTheDocument()
+  })
+
+  it('tells a User without locations to ask an administrator instead (spec 025)', async () => {
+    server.use(http.get('*/api/locations', () => HttpResponse.json([])))
+    renderDashboard(['User'])
+
+    expect(await screen.findByText(/Ask an administrator to give you access/)).toBeInTheDocument()
+    expect(screen.queryByText('Setup page')).not.toBeInTheDocument()
   })
 
   it('shows the first location when none is remembered', async () => {

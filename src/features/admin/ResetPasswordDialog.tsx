@@ -44,7 +44,8 @@ export function ResetPasswordDialog({ user, onClose }: { user: AdminUser; onClos
           <DialogTitle>Reset password</DialogTitle>
           <DialogDescription>
             Set a new password for {user.firstName} {user.lastName} ({user.email}). Tell them the
-            new password yourself; they can change it after signing in.
+            new password yourself. They are signed out everywhere, and must choose their own
+            password the next time they sign in.
           </DialogDescription>
         </DialogHeader>
 

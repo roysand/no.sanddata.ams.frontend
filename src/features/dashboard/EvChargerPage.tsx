@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react'
 import { CheckIcon } from 'lucide-react'
 import { Navigate } from 'react-router-dom'
 import { useAuth } from '../auth/useAuth'
-import { SELF_SERVICE_ENABLED, useSelectedLocation, type LocationSummary } from '../locations'
+import { canEdit, useSelectedLocation, useSelfService, type LocationSummary } from '../locations'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Checkbox } from '@/components/ui/checkbox'
 import { Label } from '@/components/ui/label'
@@ -25,6 +25,7 @@ const SAVED_SHOWN_MS = 4000
  */
 export function EvChargerPage() {
   const { all, selected, isLoading, error } = useSelectedLocation()
+  const selfService = useSelfService()
 
   if (isLoading) return <Skeleton className="h-64 w-full rounded-xl" aria-busy="true" />
   if (error) {
@@ -34,7 +35,7 @@ export function EvChargerPage() {
       </Card>
     )
   }
-  if (all.length === 0 && SELF_SERVICE_ENABLED) return <Navigate to="/setup" replace />
+  if (all.length === 0 && selfService) return <Navigate to="/setup" replace />
   if (!selected) {
     return (
       <Card>
@@ -127,7 +128,8 @@ function ChargingCard({ location }: { location: LocationSummary }) {
 function IncludeCarCheckbox({ location }: { location: LocationSummary }) {
   const { roles } = useAuth()
   const save = useEvChargerInclude(location.id)
-  const mayChange = location.role === 'Owner' || roles.includes('Admin')
+  // Spec 025: an owner who is a PowerUser, or an Admin.
+  const mayChange = canEdit(location, roles) || roles.includes('Admin')
   const checked = save.isPending ? save.variables : location.includeEvCharger
   const [savedAt, setSavedAt] = useState<number | null>(null)
 

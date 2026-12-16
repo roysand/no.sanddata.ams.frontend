@@ -25,6 +25,7 @@ const auth = (roles: string[]): AuthContextValue => ({
   roles,
   login: async () => {},
   logout: () => {},
+  mustChangePassword: false,
 })
 
 const thisMonth = osloMonth(new Date())
