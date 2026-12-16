@@ -1,4 +1,4 @@
-import { useContext, type ReactNode } from 'react'
+import type { ReactNode } from 'react'
 import { Badge } from '@/components/ui/badge'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Skeleton } from '@/components/ui/skeleton'
@@ -6,7 +6,8 @@ import { formatAge, formatCelsius, formatKw, formatOsloDateTime } from './format
 import { isNotFound, useNow, useWaterHeaterState } from './hooks'
 import { heaterSummary } from './heaterSummary'
 import type { WaterHeaterState } from './types'
-import { AuthContext } from '../auth/context'
+import { canSetUpLocations, useRoles } from '../auth/roles'
+import type { LocationRole } from '../locations'
 import { WaterHeaterTank } from './WaterHeaterTank'
 import { HighDemandSwitch } from './HighDemandSwitch'
 
@@ -16,12 +17,21 @@ const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one :
  * The OSO water heater's live state: hot water left, temperatures, heating, special mode and how old the reading is.
  * Renders nothing for a location without a heater.
  */
-export function WaterHeaterCard({ locationId }: { locationId: string }) {
+export function WaterHeaterCard({
+  locationId,
+  locationRole,
+}: {
+  locationId: string
+  /** The user's link to the location; without it only an Admin gets the switch. */
+  locationRole?: LocationRole
+}) {
   const { data, error, isLoading, dataUpdatedAt } = useWaterHeaterState(locationId)
   const now = useNow(30_000)
-  // The switch is for Admins only (the API answers 403 to others). Read without `useAuth`, so the card still renders
-  // where there is no signed-in context, and then shows no switch.
-  const isAdmin = useContext(AuthContext)?.roles.includes('Admin') ?? false
+  // The switch is for an owner who is a PowerUser, and for Admins (spec 025); the API answers 403 to others. The roles
+  // are read without `useAuth`, so the card still renders where there is no signed-in context, and shows no switch.
+  const roles = useRoles()
+  const mayControl =
+    roles.includes('Admin') || (locationRole === 'Owner' && canSetUpLocations(roles))
 
   if (isNotFound(error)) return null
 
@@ -53,7 +63,7 @@ export function WaterHeaterCard({ locationId }: { locationId: string }) {
           <HeaterFigures
             state={data}
             ageSeconds={data.ageSeconds + Math.max(now - dataUpdatedAt, 0) / 1000}
-            control={isAdmin ? <HighDemandSwitch locationId={locationId} state={data} /> : null}
+            control={mayControl ? <HighDemandSwitch locationId={locationId} state={data} /> : null}
           />
         )}
       </CardContent>

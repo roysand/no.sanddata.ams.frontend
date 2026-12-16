@@ -249,7 +249,7 @@ describe('setHighDemand (spec 020)', () => {
   it('turns High Demand on with PUT and off with DELETE, without a body', async () => {
     const asked: { method: string; body: string }[] = []
     server.use(
-      http.all('*/api/admin/locations/l1/water-heater/high-demand', async ({ request }) => {
+      http.all('*/api/locations/l1/water-heater/high-demand', async ({ request }) => {
         asked.push({ method: request.method, body: await request.text() })
         return HttpResponse.json({
           locationId: 'l1',

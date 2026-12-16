@@ -29,7 +29,9 @@ const CONNECTED: WaterHeaterSettings = {
   keyExpiresOn: '2027-11-19',
 }
 
-const PATH = '*/api/admin/locations/:id/water-heater'
+const PATH = '*/api/locations/:id/water-heater'
+/** The settings are read under their own path; the bare GET is the live state for everyone. */
+const SETTINGS = `${PATH}/settings`
 
 /** A fake API holding one connection; `put` decides the answer to a connect. */
 function setup({
@@ -43,7 +45,7 @@ function setup({
   const bodies: unknown[] = []
   let deletes = 0
   server.use(
-    http.get(PATH, () =>
+    http.get(SETTINGS, () =>
       current
         ? HttpResponse.json(current)
         : HttpResponse.json(
@@ -217,7 +219,7 @@ describe('WaterHeaterSection key expiry date', () => {
     if (keyExpiresOn === undefined) delete current.keyExpiresOn
     const dateBodies: unknown[] = []
     server.use(
-      http.get(PATH, () => HttpResponse.json(current)),
+      http.get(SETTINGS, () => HttpResponse.json(current)),
       http.put(`${PATH}/key-expiry`, async ({ request }) => {
         const body = (await request.json()) as { keyExpiresOn: string }
         dateBodies.push(body)
