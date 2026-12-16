@@ -135,24 +135,42 @@ export function deleteNorgesPrisRate(id: string) {
 
 /** Every location with its grid tariff and supplier markup, including ones the caller is not linked to. */
 export async function getLocationPricing(): Promise<LocationPricing[]> {
-  type Optional = 'electricityTaxExempt' | 'vatExempt' | 'isHolidayHome' | 'supplierMonthlyFee'
-  const items = await api.get<
-    (Omit<LocationPricing, Optional> & Partial<Pick<LocationPricing, Optional>>)[]
-  >('/api/admin/location-pricing')
-  // An API older than the exemptions sends no flags, and one older than the bill (API spec 010) no monthly fee: read
-  // them as not set.
-  return items.map((item) => ({
-    ...item,
-    supplierMonthlyFee: item.supplierMonthlyFee ?? null,
-    electricityTaxExempt: item.electricityTaxExempt ?? false,
-    vatExempt: item.vatExempt ?? false,
-    isHolidayHome: item.isHolidayHome ?? false,
-  }))
+  const items = await api.get<RawLocationPricing[]>('/api/admin/location-pricing')
+  return items.map(withPricingDefaults)
 }
 
-/** Changing these recalculates every past hour of the location. */
+type RawLocationPricing = Omit<LocationPricing, OptionalPricing> &
+  Partial<Pick<LocationPricing, OptionalPricing>>
+type OptionalPricing = 'electricityTaxExempt' | 'vatExempt' | 'isHolidayHome' | 'supplierMonthlyFee'
+
+// An API older than the exemptions sends no flags, and one older than the bill (API spec 010) no monthly fee: read them
+// as not set.
+const withPricingDefaults = (item: RawLocationPricing): LocationPricing => ({
+  ...item,
+  supplierMonthlyFee: item.supplierMonthlyFee ?? null,
+  electricityTaxExempt: item.electricityTaxExempt ?? false,
+  vatExempt: item.vatExempt ?? false,
+  isHolidayHome: item.isHolidayHome ?? false,
+})
+
+/** One location's pricing, for its owner if a PowerUser, or an Admin (spec 025). */
+export async function getOwnLocationPricing(locationId: string): Promise<LocationPricing> {
+  return withPricingDefaults(
+    await api.get<RawLocationPricing>(`/api/locations/${locationId}/pricing`),
+  )
+}
+
+/**
+ * Changing these recalculates every past hour of the location. The owner route (spec 025): the owner if a PowerUser,
+ * and an Admin on any location.
+ */
 export function setLocationPricing(locationId: string, input: LocationPricingInput) {
-  return api.put<LocationPricing>(`/api/admin/location-pricing/${locationId}`, input)
+  return api.put<LocationPricing>(`/api/locations/${locationId}/pricing`, input)
+}
+
+/** The tariffs a location can be given; for PowerUsers and Admins (spec 025). Changing them stays Admin only. */
+export function getTariffChoices() {
+  return api.get<GridTariff[]>('/api/grid-tariffs')
 }
 
 export function getGridTariffs() {

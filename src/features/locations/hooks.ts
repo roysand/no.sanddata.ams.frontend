@@ -2,10 +2,14 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import {
   createMeter,
   createOwnLocation,
+  addViewer,
+  getLocationMembers,
   getLocations,
+  removeViewer,
   setMeterActive,
   updateMeterComment,
   updateOwnLocation,
+  type OwnLocationInput,
 } from './api'
 
 export function useLocations() {
@@ -42,11 +46,18 @@ function useRefreshLocations() {
 }
 
 export function useUpdateOwnLocation() {
+  const queryClient = useQueryClient()
   const refresh = useRefreshLocations()
   return useMutation({
-    mutationFn: (v: { id: string; name: string; address: string; isActive: boolean }) =>
-      updateOwnLocation(v.id, { name: v.name, address: v.address, isActive: v.isActive }),
-    onSuccess: refresh,
+    mutationFn: ({ id, ...input }: OwnLocationInput & { id: string }) =>
+      updateOwnLocation(id, input),
+    // The zone and Norgespris change how hours are priced, so prices and costs are loaded again.
+    onSuccess: () =>
+      Promise.all([
+        refresh(),
+        queryClient.invalidateQueries({ queryKey: ['cost'] }),
+        queryClient.invalidateQueries({ queryKey: ['prices'] }),
+      ]),
   })
 }
 
@@ -64,4 +75,29 @@ export function useSetMeterActive() {
     mutationFn: (v: { id: string; isActive: boolean }) => setMeterActive(v.id, v.isActive),
     onSuccess: refresh,
   })
+}
+
+const membersKey = (locationId: string) => ['locations', locationId, 'members']
+
+/** Who has access to a location the user owns (spec 025). */
+export function useLocationMembers(locationId: string) {
+  return useQuery({
+    queryKey: membersKey(locationId),
+    queryFn: () => getLocationMembers(locationId),
+  })
+}
+
+export function useViewerActions(locationId: string) {
+  const queryClient = useQueryClient()
+  const refresh = () => queryClient.invalidateQueries({ queryKey: membersKey(locationId) })
+  return {
+    add: useMutation({
+      mutationFn: (email: string) => addViewer(locationId, email),
+      onSuccess: refresh,
+    }),
+    remove: useMutation({
+      mutationFn: (userId: string) => removeViewer(locationId, userId),
+      onSuccess: refresh,
+    }),
+  }
 }

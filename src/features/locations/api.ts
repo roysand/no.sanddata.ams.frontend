@@ -1,5 +1,20 @@
 import { api } from '../../lib/apiClient'
-import type { CreatedLocation, LocationInput, LocationSummary, Meter, MeterInput } from './types'
+import type {
+  CreatedLocation,
+  LocationInput,
+  LocationMember,
+  LocationSummary,
+  Meter,
+  MeterInput,
+} from './types'
+
+export interface OwnLocationInput {
+  name: string
+  address: string
+  isActive: boolean
+  zone: string
+  hasNorgesPriceAgreement: boolean
+}
 
 /** An API older than spec 016 leaves the car charger flags out; they are read as false. */
 type RawLocationSummary = Omit<LocationSummary, 'hasEvCharger' | 'includeEvCharger'> &
@@ -28,11 +43,11 @@ export function createMeter(input: MeterInput) {
   return api.post<Meter>('/api/meters', input)
 }
 
-/** An owner changes only name, address and the active flag; system fields cannot be sent from here. */
-export function updateOwnLocation(
-  id: string,
-  input: { name: string; address: string; isActive: boolean },
-) {
+/**
+ * An owner who is a PowerUser changes name, address, the active flag, price zone and Norgespris agreement (spec 025).
+ * The serial number and the sensor key can't be sent from here.
+ */
+export function updateOwnLocation(id: string, input: OwnLocationInput) {
   return api.put<LocationSummary>(`/api/locations/${id}`, input)
 }
 
@@ -46,4 +61,25 @@ export function updateMeterComment(id: string, comment: string | null) {
  */
 export function setMeterActive(id: string, isActive: boolean) {
   return api.put<Meter>(`/api/meters/${id}/active`, { isActive })
+}
+
+/** Who has access to a location the caller owns (spec 025). The API spells the role in lower case. */
+export async function getLocationMembers(locationId: string): Promise<LocationMember[]> {
+  const members = await api.get<(Omit<LocationMember, 'role'> & { role: string })[]>(
+    `/api/locations/${locationId}/members`,
+  )
+  return members.map((member) => ({
+    ...member,
+    role: member.role.toLowerCase() === 'owner' ? 'Owner' : 'Viewer',
+  }))
+}
+
+/** Lets an existing account see the location. No such account → 404; already linked → 409. */
+export function addViewer(locationId: string, email: string) {
+  return api.post<unknown>(`/api/locations/${locationId}/viewers`, { email })
+}
+
+/** Takes a viewer's access away. An owner can't be removed this way (403; owner changes are the Admin's). */
+export function removeViewer(locationId: string, userId: string) {
+  return api.delete<void>(`/api/locations/${locationId}/viewers/${userId}`)
 }

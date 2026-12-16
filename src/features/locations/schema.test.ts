@@ -59,7 +59,13 @@ describe('meterSchema', () => {
 })
 
 describe('ownerLocationSchema', () => {
-  const valid = { name: 'Cabin', address: 'Hyttevegen 1', isActive: true }
+  const valid = {
+    name: 'Cabin',
+    address: 'Hyttevegen 1',
+    zone: 'NO1',
+    hasNorgesPriceAgreement: false,
+    isActive: true,
+  }
 
   it('accepts a valid edit', () => {
     expect(ownerLocationSchema.safeParse(valid).success).toBe(true)
@@ -78,10 +84,14 @@ describe('ownerLocationSchema', () => {
     )
   })
 
-  it('does not carry system fields', () => {
-    const parsed = ownerLocationSchema.parse({ ...valid, serialNumber: 'SN-1', zone: 'NO1' })
+  it('does not carry the serial number, which stays with an administrator', () => {
+    const parsed = ownerLocationSchema.parse({ ...valid, serialNumber: 'SN-1' })
 
     expect(parsed).toEqual(valid)
+  })
+
+  it('requires a valid price zone (spec 025)', () => {
+    expect(ownerLocationSchema.safeParse({ ...valid, zone: 'NO6' }).success).toBe(false)
   })
 })
 
