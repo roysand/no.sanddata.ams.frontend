@@ -11,6 +11,7 @@ const valid = {
   lastName: 'Nordmann',
   email: 'ola@example.com',
   password: 'Passw0rd12!',
+  role: 'User' as const,
 }
 
 describe('createUserSchema', () => {

@@ -35,6 +35,7 @@ import {
   setLocationPricing,
   setUserActive,
   updateLocationAsAdmin,
+  setPowerUser,
 } from './api'
 import type { LocationInput, LocationRole } from '../locations'
 import type { CapacityStepTableInput, LocationPricingInput, WaterHeaterInput } from './types'
@@ -78,6 +79,11 @@ export function useUserActions() {
     }),
     admin: useMutation({
       mutationFn: (v: { userId: string; isAdmin: boolean }) => setAdmin(v.userId, v.isAdmin),
+      onSuccess: refresh,
+    }),
+    powerUser: useMutation({
+      mutationFn: (v: { userId: string; isPowerUser: boolean }) =>
+        setPowerUser(v.userId, v.isPowerUser),
       onSuccess: refresh,
     }),
     link: useMutation({

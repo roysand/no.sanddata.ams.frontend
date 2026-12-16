@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { useForm } from 'react-hook-form'
+import { Controller, useForm } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { ApiError } from '../../lib/apiClient'
 import { Button } from '@/components/ui/button'
@@ -14,8 +14,23 @@ import {
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { PasswordInput } from '@/components/ui/password-input'
+import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group'
 import { useUserActions } from './hooks'
 import { createUserSchema, type CreateUserFormValues } from './schema'
+
+/** What each role may do (spec 025), shown under the choice. */
+const ROLE_CHOICES = [
+  {
+    value: 'User',
+    label: 'User',
+    description: 'Sees the locations shared with them. Changes nothing.',
+  },
+  {
+    value: 'PowerUser',
+    label: 'Power user',
+    description: 'Also creates and sets up their own locations: meters, water heater and prices.',
+  },
+] as const
 
 export function CreateUserDialog({ onClose }: { onClose: () => void }) {
   const { create } = useUserActions()
@@ -24,8 +39,12 @@ export function CreateUserDialog({ onClose }: { onClose: () => void }) {
   const {
     register,
     handleSubmit,
+    control,
     formState: { errors, isSubmitting },
-  } = useForm<CreateUserFormValues>({ resolver: zodResolver(createUserSchema) })
+  } = useForm<CreateUserFormValues>({
+    resolver: zodResolver(createUserSchema),
+    defaultValues: { role: 'User' },
+  })
 
   const onSubmit = async (values: CreateUserFormValues) => {
     setServerError(null)
@@ -43,8 +62,8 @@ export function CreateUserDialog({ onClose }: { onClose: () => void }) {
         <DialogHeader>
           <DialogTitle>Add user</DialogTitle>
           <DialogDescription>
-            The user gets the User role. Link them to a location afterwards so they can see data.
-            Tell them the password yourself; they must choose their own the first time they sign in.
+            Link them to a location afterwards so they can see data. Tell them the password
+            yourself; they must choose their own the first time they sign in.
           </DialogDescription>
         </DialogHeader>
 
@@ -77,6 +96,31 @@ export function CreateUserDialog({ onClose }: { onClose: () => void }) {
               <p className="text-sm text-destructive">{errors.password.message}</p>
             )}
           </div>
+
+          <fieldset className="space-y-2">
+            <legend className="text-sm font-medium">Role</legend>
+            <Controller
+              control={control}
+              name="role"
+              render={({ field }) => (
+                <RadioGroup value={field.value} onValueChange={field.onChange} aria-label="Role">
+                  {ROLE_CHOICES.map((choice) => (
+                    <div key={choice.value} className="flex items-start gap-3">
+                      <RadioGroupItem
+                        value={choice.value}
+                        id={`role-${choice.value}`}
+                        className="mt-0.5"
+                      />
+                      <Label htmlFor={`role-${choice.value}`} className="grid gap-0.5 font-normal">
+                        <span className="font-medium">{choice.label}</span>
+                        <span className="text-xs text-muted-foreground">{choice.description}</span>
+                      </Label>
+                    </div>
+                  ))}
+                </RadioGroup>
+              )}
+            />
+          </fieldset>
 
           {serverError && <p className="text-sm text-destructive">{serverError}</p>}
 

@@ -60,6 +60,15 @@ describe('Header', () => {
     expect(screen.getByText('User')).toBeInTheDocument()
   })
 
+  it('names the highest role: Power user, or Administrator (spec 025)', () => {
+    const { unmount } = renderHeader(['User', 'PowerUser'])
+    expect(screen.getByText('Power user')).toBeInTheDocument()
+    unmount()
+
+    renderHeader(['Admin', 'User', 'PowerUser'])
+    expect(screen.getByText('Administrator')).toBeInTheDocument()
+  })
+
   it('shows no menu button to a regular user', () => {
     renderHeader(['User'])
 
