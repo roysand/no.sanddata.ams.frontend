@@ -17,6 +17,8 @@ export class ApiError extends Error {
 
 interface RequestOptions {
   auth?: boolean
+  /** How a successful answer is read: as JSON (the default) or as a file. */
+  read?: 'json' | 'blob'
 }
 
 interface ApiErrorBody {
@@ -86,7 +88,7 @@ async function request<T>(
   init: RequestInit,
   options: RequestOptions = {},
 ): Promise<T> {
-  const { auth = true } = options
+  const { auth = true, read = 'json' } = options
   const headers = new Headers(init.headers)
   // Only declare JSON when there is a body: the API tries to parse a body whenever the header is present,
   // and rejects a bodiless GET with "The input does not contain any JSON tokens" (400).
@@ -124,7 +126,7 @@ async function request<T>(
 
   if (response.status === 204) return undefined as T
 
-  return response.json() as Promise<T>
+  return (read === 'blob' ? response.blob() : response.json()) as Promise<T>
 }
 
 export const api = {
@@ -135,4 +137,6 @@ export const api = {
     request<T>(path, { method: 'PUT', body: body ? JSON.stringify(body) : undefined }, options),
   delete: <T>(path: string, options?: RequestOptions) =>
     request<T>(path, { method: 'DELETE' }, options),
+  /** A file answer (for example an Excel workbook): the same sign-in, refresh and errors as the JSON calls. */
+  getBlob: (path: string) => request<Blob>(path, { method: 'GET' }, { read: 'blob' }),
 }

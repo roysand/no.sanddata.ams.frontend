@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { render, screen, within } from '@testing-library/react'
+import { render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { http, HttpResponse } from 'msw'
 import { MemoryRouter } from 'react-router-dom'
@@ -63,7 +63,7 @@ function renderCard(
     <QueryClientProvider client={queryClient}>
       <AuthContext.Provider value={auth(roles)}>
         <MemoryRouter>
-          <BillCard locationId="l1" />
+          <BillCard locationId="l1" locationName="Hjemme" />
         </MemoryRouter>
       </AuthContext.Provider>
     </QueryClientProvider>,
@@ -392,6 +392,72 @@ describe('BillCard car charging cost (spec 016)', () => {
     )
     expect(plain(document.body.textContent)).toContain(
       'Total including VAT488,12 kr excl. VAT + 185,43 kr VAT673,55 kr',
+    )
+  })
+})
+
+describe('BillCard invoice download (spec 023)', () => {
+  let names: string[]
+  let months: string[]
+
+  beforeEach(() => {
+    names = []
+    months = []
+    URL.createObjectURL = vi.fn(() => 'blob:invoice')
+    URL.revokeObjectURL = vi.fn()
+    vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(function (
+      this: HTMLAnchorElement,
+    ) {
+      names.push(this.download)
+    })
+    server.use(
+      http.get('*/api/electricity-cost/bill/export', ({ request }) => {
+        months.push(new URL(request.url).searchParams.get('month') ?? '')
+        return new HttpResponse(new Uint8Array([80, 75]), {
+          headers: {
+            'Content-Type': 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+          },
+        })
+      }),
+    )
+  })
+
+  afterEach(() => vi.restoreAllMocks())
+
+  it('downloads the month the card shows, also after stepping back', async () => {
+    const user = userEvent.setup()
+    renderCard((month) => (month === '2026-06' ? emptyBill('2026-06') : byMonth[month]))
+    await screen.findByText('Final')
+
+    await user.click(screen.getByRole('button', { name: 'Download Excel invoice for July 2026' }))
+    await waitFor(() => expect(names).toEqual(['ams-invoice-hjemme-2026-07.xlsx']))
+    expect(months).toEqual(['2026-07'])
+
+    await user.click(screen.getByRole('button', { name: 'Next month' }))
+    await screen.findByText('Estimate')
+    await user.click(screen.getByRole('button', { name: 'Download Excel invoice for August 2026' }))
+    await waitFor(() => expect(names).toHaveLength(2))
+    expect(months).toEqual(['2026-07', '2026-08'])
+  })
+
+  it('is disabled while the bill loads', () => {
+    renderCard()
+
+    // Straight after the render the bill has not arrived yet.
+    expect(screen.getByRole('button', { name: /Download Excel invoice/ })).toBeDisabled()
+  })
+
+  it('is disabled for a month without readings', async () => {
+    const user = userEvent.setup()
+    renderCard()
+    await screen.findByText('Final')
+    await user.click(screen.getByRole('button', { name: 'Previous month' }))
+    await screen.findByText('June 2026')
+
+    await waitFor(() =>
+      expect(
+        screen.getByRole('button', { name: 'Download Excel invoice for June 2026' }),
+      ).toBeDisabled(),
     )
   })
 })

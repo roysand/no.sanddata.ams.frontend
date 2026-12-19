@@ -20,6 +20,7 @@ import {
   getHourlyCostPage,
   getLatestMeasurement,
   getMinuteConsumption,
+  getInvoiceWorkbook,
   getMonthlyBill,
   getNorgesPrisSaving,
   getNorgesPrisStatus,
@@ -30,6 +31,7 @@ import {
   setHighDemand,
   setEvChargerInclude,
 } from './api'
+import { invoiceFileName, saveBlob } from './download'
 import { osloDayStartUtc, osloMonth, osloToday, sameHourYesterday } from './format'
 import { addDays, dayStart, periodPlan, type Period, type PeriodWindow } from './periods'
 import { heatmapDays, heatmapFrom } from './heatmap'
@@ -306,6 +308,19 @@ const monthlyBillOptions = (locationId: string | undefined, month: string, isCur
 
 export function useMonthlyBill(locationId: string | undefined, month: string, isCurrent: boolean) {
   return useQuery(monthlyBillOptions(locationId, month, isCurrent))
+}
+
+/**
+ * Downloads the month's bill as an Excel workbook and hands it to the browser (spec 023). The press carries its own
+ * location and month, so stepping the card to another month meanwhile does not change the file. Nothing is cached.
+ */
+export function useInvoiceDownload() {
+  return useMutation({
+    mutationFn: async (press: { locationId: string; locationName: string; month: string }) => {
+      const blob = await getInvoiceWorkbook(press.locationId, press.month)
+      saveBlob(invoiceFileName(press.locationName, press.month), blob)
+    },
+  })
 }
 
 /**
