@@ -155,8 +155,9 @@ and month is saved and its total equals the card's.
       is needed (no new scripts or configuration).
 - [ ] T020 Roy's checks from quickstart.md on the running app (steps 2, 3, 4 and 6). Step 2 doubles as the first look at
       the API workbook in Excel (API spec 026, T028): the chart, the colours, and house + heater = total.
-- [ ] T021 In the API repo (`no.sanddata.ams.api`), update or remove `specs/_backlog/invoice-export-frontend.md` once this
-      PR is merged (CLAUDE.md there: "remove or update the note").
+- [X] T021 In the API repo (`no.sanddata.ams.api`), update or remove `specs/_backlog/invoice-export-frontend.md` once this
+      PR is merged (CLAUDE.md there: "remove or update the note"). Done 2026-12-19: the note was updated, not removed
+      (it still lists the open checks), in API PR #104.
 
 ---
 
