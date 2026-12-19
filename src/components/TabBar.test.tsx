@@ -76,4 +76,22 @@ describe('TabBar', () => {
 
     expect(screen.getByRole('navigation', { name: 'Main' })).toHaveClass('grid-cols-4')
   })
+
+  it('colours the Heater tab orange while heating and the Car tab violet while charging', () => {
+    const { rerender } = render(
+      <MemoryRouter>
+        <TabBar hasMultipleLocations={false} hasWaterHeater hasEvCharger />
+      </MemoryRouter>,
+    )
+    expect(screen.getByRole('link', { name: 'Heater' })).not.toHaveClass('text-(--water-heater)')
+    expect(screen.getByRole('link', { name: 'Car' })).not.toHaveClass('text-(--ev-charger)')
+
+    rerender(
+      <MemoryRouter>
+        <TabBar hasMultipleLocations={false} hasWaterHeater hasEvCharger isHeating isCharging />
+      </MemoryRouter>,
+    )
+    expect(screen.getByRole('link', { name: 'Heater' })).toHaveClass('text-(--water-heater)')
+    expect(screen.getByRole('link', { name: 'Car' })).toHaveClass('text-(--ev-charger)')
+  })
 })

@@ -1,4 +1,4 @@
-import { screen } from '@testing-library/react'
+import { screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { http, HttpResponse } from 'msw'
 import { MemoryRouter, Route, Routes } from 'react-router-dom'
@@ -83,11 +83,12 @@ function renderLayout(
 }
 
 describe('AppLayout', () => {
-  it('shows the Heater tab from the location list, without reading the heater', async () => {
+  it('shows the Heater tab from the location list, plain when the heater cannot be read', async () => {
     const heaterReads = renderLayout(home(true))
 
-    expect(await screen.findByRole('link', { name: /Heater/ })).toBeInTheDocument()
-    expect(heaterReads.count).toBe(0)
+    const tab = await screen.findByRole('link', { name: /Heater/ })
+    await waitFor(() => expect(heaterReads.count).toBeGreaterThan(0))
+    expect(tab).not.toHaveClass('text-(--water-heater)')
   })
 
   it('keeps the Heater tab, highlighted, on All heaters even when the selected location has no heater', async () => {

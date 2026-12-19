@@ -1,6 +1,6 @@
 import { Outlet, useLocation } from 'react-router-dom'
 import { KeyReminderBanner } from '../features/admin/KeyReminderBanner'
-import { WarningBanner } from '../features/dashboard'
+import { useEvChargerState, useWaterHeaterState, WarningBanner } from '../features/dashboard'
 import { heaterLocations, useSelectedLocation } from '../features/locations'
 import { Header } from './Header'
 import { TabBar } from './TabBar'
@@ -14,6 +14,11 @@ export function AppLayout() {
     selected?.hasWaterHeater === true ||
     (pathname === '/water-heater/all' && heaterLocations(active).length > 0)
   const hasEvCharger = selected?.hasEvCharger === true
+  // Same queries (and so same requests) as the Heater and Car pages; asked only when the location has the device.
+  const heater = useWaterHeaterState(selected?.hasWaterHeater ? selected.id : undefined)
+  const charger = useEvChargerState(selected?.id, hasEvCharger)
+  const isHeating = selected?.hasWaterHeater === true && heater.data?.isHeating === true
+  const isCharging = hasEvCharger && charger.data?.state === 'charging'
 
   return (
     <div className="mx-auto flex min-h-screen w-full max-w-4xl flex-col bg-background">
@@ -34,6 +39,8 @@ export function AppLayout() {
         hasMultipleLocations={hasMultiple}
         hasWaterHeater={hasWaterHeater}
         hasEvCharger={hasEvCharger}
+        isHeating={isHeating}
+        isCharging={isCharging}
       />
     </div>
   )
