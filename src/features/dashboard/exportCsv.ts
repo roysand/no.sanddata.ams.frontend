@@ -1,4 +1,5 @@
 import { getDailyCostRange, getHourlyCostPage } from './api'
+import { locationSlug, saveBlob } from './download'
 import { modelLabel, otherModel } from './format'
 import { addDays, dayStart } from './periods'
 import type { DailyCostItem, EvChargerPart, HourlyCostItem, WaterHeaterPart } from './types'
@@ -167,27 +168,11 @@ export function exportFileName(
   to: string,
   resolution: Resolution,
 ): string {
-  const slug =
-    locationName
-      .toLowerCase()
-      .replace(/æ/g, 'ae')
-      .replace(/ø/g, 'o')
-      .replace(/å/g, 'a')
-      .normalize('NFKD')
-      .replace(/[^a-z0-9]+/g, '-')
-      .replace(/^-|-$/g, '') || 'location'
+  const slug = locationSlug(locationName)
   return `${slug}-${resolution === 'hour' ? 'hourly' : 'daily'}-${from}-to-${to}.csv`
 }
 
 /** Hands the file to the browser. The byte order mark makes Excel read the file as UTF-8 (æ, ø, å). */
 export function saveCsv(fileName: string, csv: string) {
-  const url = URL.createObjectURL(new Blob(['﻿', csv], { type: 'text/csv;charset=utf-8' }))
-  const link = document.createElement('a')
-  link.href = url
-  link.download = fileName
-  document.body.appendChild(link)
-  link.click()
-  link.remove()
-  // Give the browser a moment to start the download before the URL is released.
-  setTimeout(() => URL.revokeObjectURL(url), 1000)
+  saveBlob(fileName, new Blob(['\uFEFF', csv], { type: 'text/csv;charset=utf-8' }))
 }

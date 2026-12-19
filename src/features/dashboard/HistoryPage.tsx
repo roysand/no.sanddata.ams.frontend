@@ -37,7 +37,7 @@ export function HistoryPage() {
       <UsageChart locationId={selected.id} large />
       <StandbyCard locationId={selected.id} />
       <HeatmapCard locationId={selected.id} />
-      <BillCard locationId={selected.id} />
+      <BillCard locationId={selected.id} locationName={selected.name} />
       <ExportCard locationId={selected.id} locationName={selected.name} />
     </div>
   )

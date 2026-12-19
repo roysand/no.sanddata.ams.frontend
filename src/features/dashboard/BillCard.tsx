@@ -8,13 +8,20 @@ import { hasReadings } from './bill'
 import { BillInvoice } from './BillView'
 import { addMonths, formatMonth, osloMonth } from './format'
 import { useMonthlyBill } from './hooks'
+import { InvoiceDownloadButton } from './InvoiceDownloadButton'
 
 /**
  * The bill of a month line by line, laid out as the invoice so it can be checked against it. Opens on the last
  * finished month; the current month is shown as an estimate. Stepping back stops at a month without readings, since
  * the app does not know when the first reading was.
  */
-export function BillCard({ locationId }: { locationId: string }) {
+export function BillCard({
+  locationId,
+  locationName,
+}: {
+  locationId: string
+  locationName: string
+}) {
   const current = osloMonth(new Date())
   const [month, setMonth] = useState(() => addMonths(current, -1))
   const isCurrent = month >= current
@@ -23,7 +30,7 @@ export function BillCard({ locationId }: { locationId: string }) {
 
   return (
     <Card>
-      <CardHeader className="flex flex-row items-center justify-between gap-2">
+      <CardHeader className="flex flex-row flex-wrap items-center justify-between gap-2">
         <CardTitle className="flex items-center gap-2 text-base font-extrabold">
           Bill
           {data && hasReadings(data) && (
@@ -51,6 +58,12 @@ export function BillCard({ locationId }: { locationId: string }) {
             <ChevronRight />
           </Button>
         </div>
+        <InvoiceDownloadButton
+          locationId={locationId}
+          locationName={locationName}
+          month={month}
+          disabled={isLoading || !data || !hasReadings(data)}
+        />
       </CardHeader>
       <CardContent>
         {isLoading ? (

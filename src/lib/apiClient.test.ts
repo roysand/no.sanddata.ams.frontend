@@ -86,3 +86,96 @@ describe('a password change the API requires (spec 025)', () => {
     expect(authStore.getSession()?.mustChangePassword).toBe(true)
   })
 })
+
+describe('api.getBlob (a file answer, spec 023)', () => {
+  const XLSX = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
+
+  beforeEach(() =>
+    authStore.setSession({
+      accessToken: 'token-1',
+      refreshToken: 'refresh-1',
+      email: 'a@b.no',
+      roles: ['User'],
+    }),
+  )
+  afterEach(() => authStore.clearSession())
+
+  const bytesOf = async (blob: Blob) => Array.from(new Uint8Array(await blob.arrayBuffer()))
+
+  it('returns the body as a blob and sends the bearer token', async () => {
+    let authorization: string | null = null
+    server.use(
+      http.get('*/api/file', ({ request }) => {
+        authorization = request.headers.get('Authorization')
+        return new HttpResponse(new Uint8Array([80, 75, 3, 4]), {
+          headers: { 'Content-Type': XLSX },
+        })
+      }),
+    )
+
+    const blob = await api.getBlob('/api/file')
+
+    expect(await bytesOf(blob)).toEqual([80, 75, 3, 4])
+    expect(authorization).toBe('Bearer token-1')
+  })
+
+  it('refreshes the token after a 401 and still returns the file', async () => {
+    const seen: (string | null)[] = []
+    server.use(
+      http.get('*/api/file', ({ request }) => {
+        seen.push(request.headers.get('Authorization'))
+        return request.headers.get('Authorization') === 'Bearer new'
+          ? new HttpResponse(new Uint8Array([1, 2]), { headers: { 'Content-Type': XLSX } })
+          : HttpResponse.json({ message: 'expired' }, { status: 401 })
+      }),
+      http.post('*/api/auth/refresh', () =>
+        HttpResponse.json({
+          accessToken: 'new',
+          refreshToken: 'refresh-2',
+          accessTokenExpiry: '',
+          refreshTokenExpiry: '',
+        }),
+      ),
+    )
+
+    const blob = await api.getBlob('/api/file')
+
+    expect(await bytesOf(blob)).toEqual([1, 2])
+    expect(seen).toEqual(['Bearer token-1', 'Bearer new'])
+  })
+
+  it('throws an ApiError with the status, code and message of a failed answer', async () => {
+    server.use(
+      http.get('*/api/file', () =>
+        HttpResponse.json(
+          { code: 'Location.NotFound', message: 'Location not found' },
+          { status: 404 },
+        ),
+      ),
+    )
+
+    const error = await api.getBlob('/api/file').catch((e: unknown) => e)
+
+    expect(error).toBeInstanceOf(ApiError)
+    expect(error).toMatchObject({
+      status: 404,
+      code: 'Location.NotFound',
+      message: 'Location not found',
+    })
+  })
+
+  it('marks the session when the API requires a password change, as for a JSON call', async () => {
+    server.use(
+      http.get('*/api/file', () =>
+        HttpResponse.json(
+          { code: 'Auth.PasswordChangeRequired', message: 'Change your password' },
+          { status: 403 },
+        ),
+      ),
+    )
+
+    await expect(api.getBlob('/api/file')).rejects.toBeInstanceOf(ApiError)
+
+    expect(authStore.getSession()?.mustChangePassword).toBe(true)
+  })
+})

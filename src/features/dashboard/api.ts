@@ -163,6 +163,11 @@ export function getCapacityCharge(locationId: string, month: string) {
   return api.get<CapacityCharge>(`/api/electricity-cost/capacity?${query({ locationId, month })}`)
 }
 
+/** The month's bill as an Excel workbook (API spec 026): the bill's lines, the cost per type and bar charts. */
+export function getInvoiceWorkbook(locationId: string, month: string): Promise<Blob> {
+  return api.getBlob(`/api/electricity-cost/bill/export?${query({ locationId, month })}`)
+}
+
 /** The bill of a month (yyyy-MM), line by line as the invoice: final for an ended month, an estimate for the current. */
 export function getMonthlyBill(locationId: string, month: string): Promise<MonthlyBill> {
   return api
