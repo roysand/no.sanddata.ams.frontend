@@ -10,6 +10,7 @@ import { formatClock, formatNok } from './format'
 import { isAboveCap } from './cap'
 import { useRecentUsage, useRecentWaterHeater } from './hooks'
 import { RECENT_HOURS, buildRecentUsage, recentDetailText } from './series'
+import { GRID_LINES } from './chartGrid'
 
 const config = {
   current: { label: `Last ${RECENT_HOURS} hours`, color: 'var(--usage)' },
@@ -171,7 +172,7 @@ export function RecentUsage({
               if (Number.isInteger(index)) setActive(index)
             }}
           >
-            <CartesianGrid vertical={false} />
+            <CartesianGrid {...GRID_LINES} />
             <XAxis dataKey="label" tickLine={false} axisLine={false} interval={5} minTickGap={12} />
             <YAxis
               tickLine={false}

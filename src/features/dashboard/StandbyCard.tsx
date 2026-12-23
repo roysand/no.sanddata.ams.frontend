@@ -7,6 +7,7 @@ import { tipRow } from './tipRow'
 import { formatClock, formatDay, formatRate } from './format'
 import { useStandby } from './hooks'
 import { formatWatts, STANDBY_DAYS, type Standby } from './standby'
+import { GRID_LINES } from './chartGrid'
 
 const whole = new Intl.NumberFormat('nb-NO', { maximumFractionDigits: 0 })
 const percent = new Intl.NumberFormat('nb-NO', { style: 'percent', maximumFractionDigits: 0 })
@@ -87,12 +88,7 @@ function QuietHoursChart({ standby }: { standby: Standby }) {
     <figure aria-label={`The quietest hour of each of the last ${rows.length} days`}>
       <ChartContainer config={chartConfig} className="aspect-auto h-40 w-full">
         <BarChart data={rows} margin={{ top: 8, right: 8, left: 0, bottom: 0 }}>
-          <CartesianGrid
-            vertical={false}
-            stroke="var(--muted-foreground)"
-            strokeOpacity={0.6}
-            strokeDasharray="3 3"
-          />
+          <CartesianGrid {...GRID_LINES} />
           <XAxis dataKey="day" tickLine={false} axisLine={false} interval="preserveStartEnd" />
           <YAxis
             tickLine={false}

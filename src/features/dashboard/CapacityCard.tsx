@@ -23,6 +23,7 @@ import { ChartTip } from './ChartTip'
 import { tipRow } from './tipRow'
 import { useCapacityCharge } from './hooks'
 import type { CapacityCharge, CapacityPeak } from './types'
+import { GRID_LINES } from './chartGrid'
 
 /**
  * The grid capacity charge (kapasitetsledd) of a month: the step that the average of the three highest daily peaks
@@ -151,13 +152,7 @@ function PeaksChart({ charge }: { charge: CapacityCharge }) {
           />
           {/* One dotted line from each y-axis label. An explicit stroke, because the chart wrapper fades the default grid
               colour to near invisible. */}
-          <CartesianGrid
-            vertical={false}
-            horizontalValues={axis.ticks}
-            stroke="var(--muted-foreground)"
-            strokeOpacity={0.6}
-            strokeDasharray="3 3"
-          />
+          <CartesianGrid {...GRID_LINES} horizontalValues={axis.ticks} />
           <YAxis
             domain={[0, axis.max]}
             ticks={axis.ticks}

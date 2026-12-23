@@ -13,6 +13,7 @@ import { buildUsageSeries, carUsageRows, type UsageRow, type UsageSeries } from 
 import { isolatedDot } from './chartDots'
 import { ChartTip } from './ChartTip'
 import { tipRow } from './tipRow'
+import { GRID_LINES } from './chartGrid'
 
 /** Now's chart and the Car tab's remember their period apart (spec 019, FR-005). */
 const STORAGE_KEY = { house: 'ams.chart', car: 'ams.car-chart' } as const
@@ -402,7 +403,7 @@ export function UsageChart({
                 if (Number.isInteger(index)) setActive(index)
               }}
             >
-              <CartesianGrid vertical={false} />
+              <CartesianGrid {...GRID_LINES} />
               <XAxis
                 dataKey="label"
                 tickLine={false}

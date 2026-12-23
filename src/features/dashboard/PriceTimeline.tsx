@@ -578,7 +578,8 @@ function HourChart({
               <ReferenceLine
                 x={tomorrowStart}
                 stroke="var(--muted-foreground)"
-                strokeDasharray="2 3"
+                strokeWidth={1.5}
+                strokeDasharray="3 3"
                 label={{
                   value: 'Tomorrow',
                   position: 'insideTopLeft',
