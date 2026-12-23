@@ -403,7 +403,7 @@ export function UsageChart({
                 if (Number.isInteger(index)) setActive(index)
               }}
             >
-              <CartesianGrid {...GRID_LINES} />
+              <CartesianGrid {...GRID_LINES} vertical={period === 'day'} />
               <XAxis
                 dataKey="label"
                 tickLine={false}

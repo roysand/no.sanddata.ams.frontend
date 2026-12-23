@@ -172,7 +172,7 @@ export function RecentUsage({
               if (Number.isInteger(index)) setActive(index)
             }}
           >
-            <CartesianGrid {...GRID_LINES} />
+            <CartesianGrid {...GRID_LINES} vertical />
             <XAxis dataKey="label" tickLine={false} axisLine={false} interval={5} minTickGap={12} />
             <YAxis
               tickLine={false}
