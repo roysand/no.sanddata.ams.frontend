@@ -1,5 +1,12 @@
-import { formatAge, formatKw, formatKwh1, formatOsloTimeOrDate } from './format'
-import type { DailyCostItem, EvChargerLiveState } from './types'
+import {
+  formatAge,
+  formatKw,
+  formatKwh,
+  formatKwh1,
+  formatNok,
+  formatOsloTimeOrDate,
+} from './format'
+import type { DailyCostItem, EvChargerBillPart, EvChargerLiveState } from './types'
 
 /** The car's charging today and this month so far, for the Car tab (spec 013, research R5). */
 export interface CarMonth {
@@ -31,6 +38,48 @@ export function carMonth(items: DailyCostItem[], today: string): CarMonth {
       (sum, item) => sum + (item.evCharger?.hoursWithoutMeterReading ?? 0),
       0,
     ),
+  }
+}
+
+// ---- What the car's charging has cost this month (spec 024) -----------------------------------------------------------
+
+/** What the Car tab's cost row shows. The wording is the iPhone app's too (spec 024, FR-004). */
+export interface CarCostView {
+  /** "about 150,20 kr", "150,20 kr" or "Not priced". */
+  amount: string
+  /** What is in the cost and what is not; null for a rule this app does not know, or without a cost. */
+  rule: string | null
+  /** "for 212,7 kWh" when the cost is for other kWh than the month's: the bill stops at the last full hour. */
+  kilowattHours: string | null
+}
+
+const RULE_TEXT: Record<string, string> = {
+  NorgesPrisWithGrid:
+    'Norgespris price plus the grid energy charge, the electricity tax and the Enova fee, with VAT. ' +
+    'Not included: the capacity charge, the fixed monthly fees and the supplier markup.',
+  HousePrice:
+    "The house's price per kWh: energy, supplier markup, grid energy charge, taxes and VAT. " +
+    'Not included: the capacity charge and the fixed monthly fees.',
+  NorgesPrisPrice: 'Norgespris price with VAT, energy only.',
+}
+
+/**
+ * The cost row from the month's bill (API specs 019 and 027). Null when there is nothing to say: no car on the bill, or
+ * an API that does not price the car. A null cost is "Not priced", never an amount.
+ */
+export function carCost(
+  part: EvChargerBillPart | null,
+  monthKwh: number | null,
+): CarCostView | null {
+  if (!part || part.pricedAt === null) return null
+  if (part.cost === null) return { amount: 'Not priced', rule: null, kilowattHours: null }
+  return {
+    amount: (part.estimated ? 'about ' : '') + formatNok(part.cost),
+    rule: RULE_TEXT[part.pricedAt] ?? null,
+    kilowattHours:
+      monthKwh !== null && Math.abs(monthKwh - part.kwh) >= 0.05
+        ? `for ${formatKwh(part.kwh)}`
+        : null,
   }
 }
 

@@ -7,10 +7,10 @@ import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Checkbox } from '@/components/ui/checkbox'
 import { Label } from '@/components/ui/label'
 import { Skeleton } from '@/components/ui/skeleton'
-import { carMonth } from './evCharger'
+import { carCost, carMonth } from './evCharger'
 import { EvChargerStateCard } from './EvChargerStateCard'
-import { formatKwh, formatOsloDate, osloToday } from './format'
-import { useCarMonth, useEvChargerInclude } from './hooks'
+import { formatKwh, formatOsloDate, osloMonth, osloToday } from './format'
+import { useCarMonth, useEvChargerInclude, useMonthlyBill } from './hooks'
 import { UsageChart } from './UsageChart'
 
 const NO_CHARGING = 'No charging yet'
@@ -20,8 +20,8 @@ const SAVED_SHOWN_MS = 4000
 
 /**
  * The Car tab (spec 013): the charger's state right now (spec 017), what the selected location's car charger charged
- * today and this month, in kWh only, and its charging over time in the usage chart (spec 019). Shown in the tab bar
- * only for a location with a charger.
+ * today and this month in kWh, what this month's charging has cost (spec 024, from the month's bill), and its charging
+ * over time in the usage chart (spec 019). Shown in the tab bar only for a location with a charger.
  */
 export function EvChargerPage() {
   const { all, selected, isLoading, error } = useSelectedLocation()
@@ -69,6 +69,9 @@ export function EvChargerPage() {
 function ChargingCard({ location }: { location: LocationSummary }) {
   const days = useCarMonth(location.id)
   const figures = days.data ? carMonth(days.data.items, osloToday()) : null
+  // The cost is only on the bill (API spec 019); the key is the one the bill cards use, so it is often already read.
+  const bill = useMonthlyBill(location.id, osloMonth(new Date()), true)
+  const cost = bill.data ? carCost(bill.data.evCharger, figures?.month ?? null) : null
 
   return (
     <section aria-label="Charging">
@@ -99,6 +102,36 @@ function ChargingCard({ location }: { location: LocationSummary }) {
                       </span>
                     )}
                   </dd>
+                  {figures.month !== null && bill.isLoading && (
+                    <>
+                      <dt className="text-muted-foreground">Cost this month</dt>
+                      <dd>
+                        <Skeleton className="ml-auto h-5 w-24" aria-label="Loading cost" />
+                      </dd>
+                    </>
+                  )}
+                  {figures.month !== null && bill.error && (
+                    <>
+                      <dt className="text-muted-foreground">Cost this month</dt>
+                      <dd className="text-right text-destructive">{bill.error.message}</dd>
+                    </>
+                  )}
+                  {figures.month !== null && cost && (
+                    <>
+                      <dt className="text-muted-foreground">Cost this month</dt>
+                      <dd className="text-right font-semibold tabular-nums">
+                        {cost.amount}
+                        {cost.kilowattHours && (
+                          <span className="block text-xs font-normal text-muted-foreground">
+                            {cost.kilowattHours}
+                          </span>
+                        )}
+                      </dd>
+                      {cost.rule && (
+                        <dd className="col-span-2 text-xs text-muted-foreground">{cost.rule}</dd>
+                      )}
+                    </>
+                  )}
                 </dl>
                 {figures.hoursWithoutReading > 0 && (
                   <p className="text-xs text-muted-foreground">
@@ -166,7 +199,7 @@ function IncludeCarCheckbox({ location }: { location: LocationSummary }) {
         </span>
       </div>
       <p className="text-xs text-muted-foreground">
-        In kWh only. Costs and the bill stay the house's own.
+        The car's cost is its own figure and is added to no bill total.
       </p>
       {!mayChange && (
         <p className="text-xs text-muted-foreground">Only the owner can change this.</p>

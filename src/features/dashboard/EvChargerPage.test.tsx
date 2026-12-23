@@ -4,12 +4,19 @@ import { http, HttpResponse } from 'msw'
 import { MemoryRouter } from 'react-router-dom'
 import { AuthContext, type AuthContextValue } from '../auth/context'
 import { server } from '../../test/server'
+import { emptyBill, withEvCharger } from '../../test/bills'
 import { renderWithQuery } from '../../test/render'
 import { LIVE_STATES, liveState, serveLiveState } from '../../test/evCharger'
-import { osloToday } from './format'
+import { formatNok, osloToday } from './format'
 import { EvChargerPage } from './EvChargerPage'
 import { periodPlan } from './periods'
-import type { DailyCostItem, EvChargerDayPart, EvChargerLiveState } from './types'
+import type {
+  DailyCostItem,
+  EvChargerBillPart,
+  EvChargerDayPart,
+  EvChargerLiveState,
+  MonthlyBill,
+} from './types'
 
 const authAs = (roles: string[]): AuthContextValue => ({
   isAuthenticated: true,
@@ -82,12 +89,24 @@ function hourlyItems(from: string | null, carKwh: number) {
   ]
 }
 
+/** The month's bill with a car part (API specs 019 and 027); the kWh are the month's 7 unless a test says otherwise. */
+const carBill = (patch: Partial<EvChargerBillPart> = {}): MonthlyBill =>
+  withEvCharger(emptyBill(TODAY.slice(0, 7), 'Estimate'), {
+    kwh: 7,
+    included: false,
+    cost: 150.2,
+    pricedAt: 'NorgesPrisWithGrid',
+    ...patch,
+  })
+
 function serve({
   locations = [location()],
   days = defaultDays(),
   carKwh = TODAY_KWH,
   daily,
   live = liveState(),
+  bill = emptyBill(TODAY.slice(0, 7), 'Estimate'),
+  billResponse,
 }: {
   locations?: ReturnType<typeof location>[]
   days?: DailyCostItem[]
@@ -95,10 +114,14 @@ function serve({
   carKwh?: number
   daily?: () => Response
   live?: Parameters<typeof serveLiveState>[0]
+  /** The current month's bill, which holds the car's cost (spec 024); by default without a car part. */
+  bill?: MonthlyBill
+  billResponse?: () => Response | Promise<Response>
 } = {}) {
   const state = serveLiveState(live)
   const calls = {
     daily: 0,
+    bill: 0,
     sessions: 0,
     locations: 0,
     get state() {
@@ -118,6 +141,10 @@ function serve({
     http.get('*/api/electricity-cost/hourly', ({ request }) => {
       const items = hourlyItems(new URL(request.url).searchParams.get('from'), carKwh)
       return HttpResponse.json({ items, page: 1, pageSize: 500, totalCount: items.length })
+    }),
+    http.get('*/api/electricity-cost/bill', () => {
+      calls.bill++
+      return billResponse ? billResponse() : HttpResponse.json(bill)
     }),
     // The session list is gone (spec 019): counted to show it is never asked for.
     http.get('*/api/locations/:id/ev-charger/sessions', () => {
@@ -152,7 +179,8 @@ describe('EvChargerPage', () => {
     expect((await screen.findAllByText('7 kWh')).length).toBeGreaterThan(0)
     expect(rowText('This month')).toBe('7 kWh')
     expect(rowText('Today')).toBe(TODAY === MONTH_START ? '7 kWh' : '5 kWh')
-    expect(charging().textContent).not.toMatch(/kr/)
+    expect(rowText('This month')).not.toMatch(/kr/)
+    expect(rowText('Today')).not.toMatch(/kr/)
   })
 
   it('says since when the month began after the 1st', async () => {
@@ -247,6 +275,155 @@ describe('EvChargerPage', () => {
   })
 })
 
+/** Waits until the bill has been asked for and shown, so that a missing row means it was left out. */
+async function billShown(calls: ReturnType<typeof serve>) {
+  await waitFor(() => expect(calls.bill).toBeGreaterThan(0))
+  await waitFor(() => expect(screen.queryByLabelText('Loading cost')).not.toBeInTheDocument())
+  await new Promise((resolve) => setTimeout(resolve, 50))
+}
+
+describe('EvChargerPage: what the charging has cost (spec 024)', () => {
+  beforeEach(() => localStorage.clear())
+
+  const costRow = () => screen.findByText('Cost this month')
+
+  it('shows the cost of a car on its own agreement and says what is in it and what is not', async () => {
+    serve({ bill: carBill() })
+    renderPage()
+
+    await costRow()
+    expect(rowText('Cost this month')).toBe(formatNok(150.2))
+    const text = within(charging()).getByText(/^Norgespris price plus the grid energy charge/)
+    expect(text).toHaveTextContent(
+      'Norgespris price plus the grid energy charge, the electricity tax and the Enova fee, with VAT.',
+    )
+    expect(text).toHaveTextContent(
+      'Not included: the capacity charge, the fixed monthly fees and the supplier markup.',
+    )
+  })
+
+  it("says it is the house's price for a car counted with the house", async () => {
+    serve({ bill: carBill({ included: true, pricedAt: 'HousePrice' }) })
+    renderPage()
+
+    await costRow()
+    expect(
+      within(charging()).getByText(
+        "The house's price per kWh: energy, supplier markup, grid energy charge, taxes and VAT. " +
+          'Not included: the capacity charge and the fixed monthly fees.',
+      ),
+    ).toBeInTheDocument()
+  })
+
+  it('still reads the rule of an API from before the grid charges were added', async () => {
+    serve({ bill: carBill({ pricedAt: 'NorgesPrisPrice' }) })
+    renderPage()
+
+    await costRow()
+    expect(
+      within(charging()).getByText('Norgespris price with VAT, energy only.'),
+    ).toBeInTheDocument()
+  })
+
+  it('marks an estimate with "about"', async () => {
+    serve({ bill: carBill({ estimated: true }) })
+    renderPage()
+
+    await costRow()
+    expect(rowText('Cost this month')).toBe(`about ${formatNok(150.2)}`)
+  })
+
+  it("names the kWh the cost is for when they are not the month's, and only then", async () => {
+    serve({ bill: carBill({ kwh: 6.5 }) })
+    renderPage()
+
+    await costRow()
+    expect(rowText('Cost this month')).toContain('for 6,5 kWh')
+  })
+
+  it("does not name the kWh when they are the month's", async () => {
+    serve({ bill: carBill() })
+    renderPage()
+
+    await costRow()
+    expect(rowText('Cost this month')).not.toContain('for ')
+  })
+
+  it('says "Not priced" for a cost the API could not work out, and claims nothing about it', async () => {
+    serve({ bill: carBill({ cost: null }) })
+    renderPage()
+
+    await costRow()
+    expect(rowText('Cost this month')).toBe('Not priced')
+    expect(within(charging()).queryByText(/Not included/)).not.toBeInTheDocument()
+  })
+
+  it('shows the amount but claims nothing for a rule it does not know', async () => {
+    serve({ bill: carBill({ pricedAt: 'SomethingNew' }) })
+    renderPage()
+
+    await costRow()
+    expect(rowText('Cost this month')).toBe(formatNok(150.2))
+    expect(within(charging()).queryByText(/Not included/)).not.toBeInTheDocument()
+  })
+
+  it('has no cost row when the bill has no car part', async () => {
+    const calls = serve()
+    renderPage()
+
+    await screen.findAllByText('7 kWh')
+    await billShown(calls)
+    expect(screen.queryByText('Cost this month')).not.toBeInTheDocument()
+  })
+
+  it('has no cost row from an API that does not price the car', async () => {
+    const calls = serve({ bill: carBill({ cost: null, pricedAt: null }) })
+    renderPage()
+
+    await screen.findAllByText('7 kWh')
+    await billShown(calls)
+    expect(screen.queryByText('Cost this month')).not.toBeInTheDocument()
+  })
+
+  it('has no cost row, and no placeholder, when there has been no charging', async () => {
+    const calls = serve({ days: [day(TODAY, null)], carKwh: 0 })
+    renderPage()
+
+    await screen.findByText('Car usage')
+    await billShown(calls)
+    expect(screen.queryByText('Cost this month')).not.toBeInTheDocument()
+    expect(screen.queryByLabelText('Loading cost')).not.toBeInTheDocument()
+  })
+
+  it('shows a placeholder while the bill loads, and the kWh as usual', async () => {
+    let release: () => void = () => {}
+    serve({
+      billResponse: () =>
+        new Promise((resolve) => {
+          release = () => resolve(HttpResponse.json(carBill()))
+        }),
+    })
+    renderPage()
+
+    expect(await screen.findByLabelText('Loading cost')).toBeInTheDocument()
+    expect(rowText('This month')).toBe('7 kWh')
+    release()
+    await waitFor(() => expect(rowText('Cost this month')).toBe(formatNok(150.2)))
+    expect(screen.queryByLabelText('Loading cost')).not.toBeInTheDocument()
+  })
+
+  it("shows the bill's message when it fails, and keeps the kWh", async () => {
+    serve({
+      billResponse: () =>
+        HttpResponse.json({ errors: { generalErrors: ['Bill failed'] } }, { status: 500 }),
+    })
+    renderPage()
+
+    expect(await screen.findByText('Bill failed')).toBeInTheDocument()
+    expect(rowText('This month')).toBe('7 kWh')
+  })
+})
+
 describe('EvChargerPage: count the car charger with the house', () => {
   beforeEach(() => localStorage.clear())
 
@@ -270,14 +447,15 @@ describe('EvChargerPage: count the car charger with the house', () => {
   const checkbox = () =>
     screen.findByRole('checkbox', { name: 'Count the car charger with the house' })
 
-  it('shows the setting and says the car is counted in kWh only', async () => {
+  it("shows the setting and says the car's cost is its own figure, added to no bill total", async () => {
     serve()
     renderPage()
 
     expect(await checkbox()).not.toBeChecked()
     expect(
-      screen.getByText("In kWh only. Costs and the bill stay the house's own."),
+      screen.getByText("The car's cost is its own figure and is added to no bill total."),
     ).toBeInTheDocument()
+    expect(screen.queryByText(/In kWh only/)).not.toBeInTheDocument()
   })
 
   it('saves a change at once and loads the locations again', async () => {

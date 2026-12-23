@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest'
 import { LIVE_STATES, liveState } from '../../test/evCharger'
-import { carMonth, liveView } from './evCharger'
-import type { DailyCostItem, EvChargerDayPart } from './types'
+import { carCost, carMonth, liveView } from './evCharger'
+import { formatNok } from './format'
+import type { DailyCostItem, EvChargerBillPart, EvChargerDayPart } from './types'
 
 const part = (kwh: number, hoursWithoutMeterReading = 0): EvChargerDayPart => ({
   kwh,
@@ -168,5 +169,78 @@ describe('liveView (spec 017)', () => {
     expect(liveView(live('noCar', { readAt: '2026-11-24T18:30:00Z' }), NOW)?.age).toBe(
       'updated 5 minutes ago',
     )
+  })
+})
+
+describe('carCost', () => {
+  const bill = (patch: Partial<EvChargerBillPart> = {}): EvChargerBillPart => ({
+    kwh: 212.7,
+    estimated: false,
+    included: false,
+    hoursWithoutMeterReading: 0,
+    firstHour: '2026-12-01T06:00:00Z',
+    lastHour: '2026-12-20T21:00:00Z',
+    cost: 150.2,
+    pricedAt: 'NorgesPrisWithGrid',
+    ...patch,
+  })
+
+  it('shows nothing without a car part on the bill', () => {
+    expect(carCost(null, 212.7)).toBeNull()
+  })
+
+  it('shows nothing from an API that does not price the car', () => {
+    expect(carCost(bill({ cost: null, pricedAt: null }), 212.7)).toBeNull()
+  })
+
+  it('says "Not priced" for a null cost, never an amount, and claims nothing about what is in it', () => {
+    expect(carCost(bill({ cost: null }), 212.7)).toEqual({
+      amount: 'Not priced',
+      rule: null,
+      kilowattHours: null,
+    })
+  })
+
+  it('shows the cost as kroner, and a cost of zero as an amount, not as "Not priced"', () => {
+    expect(carCost(bill(), 212.7)?.amount).toBe(formatNok(150.2))
+    expect(carCost(bill({ cost: 0 }), 212.7)?.amount).toBe(formatNok(0))
+  })
+
+  it('puts "about" before the amount when the kWh are estimated', () => {
+    expect(carCost(bill({ estimated: true }), 212.7)?.amount).toBe(`about ${formatNok(150.2)}`)
+  })
+
+  it('says what a car on its own agreement pays and what is not in it', () => {
+    const rule = carCost(bill({ pricedAt: 'NorgesPrisWithGrid' }), 212.7)?.rule
+    expect(rule).toBe(
+      'Norgespris price plus the grid energy charge, the electricity tax and the Enova fee, with VAT. ' +
+        'Not included: the capacity charge, the fixed monthly fees and the supplier markup.',
+    )
+  })
+
+  it('says what a car counted with the house pays and what is not in it', () => {
+    expect(carCost(bill({ pricedAt: 'HousePrice' }), 212.7)?.rule).toBe(
+      "The house's price per kWh: energy, supplier markup, grid energy charge, taxes and VAT. " +
+        'Not included: the capacity charge and the fixed monthly fees.',
+    )
+  })
+
+  it('knows the rule of an API from before the grid charges were added', () => {
+    expect(carCost(bill({ pricedAt: 'NorgesPrisPrice' }), 212.7)?.rule).toBe(
+      'Norgespris price with VAT, energy only.',
+    )
+  })
+
+  it('shows the amount but claims nothing for a rule it does not know', () => {
+    const view = carCost(bill({ pricedAt: 'SomethingNew' }), 212.7)
+    expect(view?.amount).toBe(formatNok(150.2))
+    expect(view?.rule).toBeNull()
+  })
+
+  it("names the kWh the cost is for only when they are not the month's", () => {
+    expect(carCost(bill({ kwh: 212.7 }), 212.7)?.kilowattHours).toBeNull()
+    expect(carCost(bill({ kwh: 212.7 }), 212.74)?.kilowattHours).toBeNull() // under 0,05 kWh apart
+    expect(carCost(bill({ kwh: 212.7 }), 215.2)?.kilowattHours).toBe('for 212,7 kWh')
+    expect(carCost(bill({ kwh: 212.7 }), null)?.kilowattHours).toBeNull()
   })
 })
