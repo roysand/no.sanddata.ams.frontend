@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { LIVE_STATES, liveState } from '../../test/evCharger'
-import { carMonth, liveView } from './evCharger'
+import { carCostText, carMonth, liveView } from './evCharger'
 import type { DailyCostItem, EvChargerDayPart } from './types'
 
 const part = (kwh: number, hoursWithoutMeterReading = 0): EvChargerDayPart => ({
@@ -168,5 +168,26 @@ describe('liveView (spec 017)', () => {
     expect(liveView(live('noCar', { readAt: '2026-11-24T18:30:00Z' }), NOW)?.age).toBe(
       'updated 5 minutes ago',
     )
+  })
+})
+
+describe('carCostText (spec 024)', () => {
+  it('says what a car on its own agreement is priced with, and what is left out', () => {
+    expect(carCostText(false)).toBe(
+      'Norgespris price plus the grid energy charge, the electricity tax and the Enova fee, with VAT. ' +
+        'Not included: the capacity charge, the fixed monthly fees and the supplier markup.',
+    )
+  })
+
+  it('says the house’s price per kWh is used when the car is counted with the house', () => {
+    expect(carCostText(true)).toBe(
+      "The house's price per kWh: energy, supplier markup, grid energy charge, taxes and VAT. " +
+        'Not included: the capacity charge and the fixed monthly fees.',
+    )
+  })
+
+  it('says nothing when it is not known which setting priced it', () => {
+    expect(carCostText(null)).toBeNull()
+    expect(carCostText(undefined)).toBeNull()
   })
 })

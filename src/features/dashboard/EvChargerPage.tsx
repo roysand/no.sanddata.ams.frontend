@@ -20,8 +20,8 @@ const SAVED_SHOWN_MS = 4000
 
 /**
  * The Car tab (spec 013): the charger's state right now (spec 017), what the selected location's car charger charged
- * today and this month, in kWh only, and its charging over time in the usage chart (spec 019). Shown in the tab bar
- * only for a location with a charger.
+ * today and this month in kWh, and its charging, or what it cost (spec 024), over time in the usage chart (spec 019).
+ * Shown in the tab bar only for a location with a charger.
  */
 export function EvChargerPage() {
   const { all, selected, isLoading, error } = useSelectedLocation()
@@ -166,7 +166,7 @@ function IncludeCarCheckbox({ location }: { location: LocationSummary }) {
         </span>
       </div>
       <p className="text-xs text-muted-foreground">
-        In kWh only. Costs and the bill stay the house's own.
+        The car's cost is its own figure and is added to no bill total.
       </p>
       {!mayChange && (
         <p className="text-xs text-muted-foreground">Only the owner can change this.</p>

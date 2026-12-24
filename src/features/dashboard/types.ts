@@ -89,6 +89,11 @@ export interface EvChargerPart {
   estimated: boolean
   /** The location's "count the car charger with the house" setting, when the figures were asked for. */
   included: boolean
+  /**
+   * What the car's kWh in the hour or day cost (API spec 028): NOK incl. VAT, not rounded, priced as on the bill;
+   * null when it cannot be priced. Absent from an API before spec 028. Added to no sum.
+   */
+  cost?: number | null
 }
 
 export interface EvChargerDayPart extends EvChargerPart {
@@ -108,10 +113,14 @@ export interface EvChargerBillPart extends EvChargerDayPart {
 }
 
 /**
- * How the car's kWh were priced (API spec 019): at the Norgespris price incl. VAT when not counted with the house, at the
- * house's price per kWh when counted. A later rule may add a value, so any string is allowed.
+ * How the car's kWh were priced (API specs 019 and 027): `NorgesPrisWithGrid` when not counted with the house (the
+ * Norgespris rate plus the grid energy charge, the electricity tax and the Enova fee, with VAT; no capacity charge,
+ * monthly fees or markup), `HousePrice` when counted (the house's price per kWh). `NorgesPrisPrice` is the older rule
+ * of an API from before spec 027 (Norgespris incl. VAT, energy only). A later rule may add a value, so any string is
+ * allowed.
  */
-export type EvChargerPricedAt = 'NorgesPrisPrice' | 'HousePrice' | (string & {})
+export type EvChargerPricedAt =
+  'NorgesPrisWithGrid' | 'NorgesPrisPrice' | 'HousePrice' | (string & {})
 
 export interface HourlyCostItem {
   hourStart: string

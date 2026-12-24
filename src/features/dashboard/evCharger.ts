@@ -34,6 +34,27 @@ export function carMonth(items: DailyCostItem[], today: string): CarMonth {
   }
 }
 
+// ---- What the car's cost on the chart includes (spec 024) --------------------------------------------------------------
+
+const RULE_TEXT: Record<string, string> = {
+  NorgesPrisWithGrid:
+    'Norgespris price plus the grid energy charge, the electricity tax and the Enova fee, with VAT. ' +
+    'Not included: the capacity charge, the fixed monthly fees and the supplier markup.',
+  HousePrice:
+    "The house's price per kWh: energy, supplier markup, grid energy charge, taxes and VAT. " +
+    'Not included: the capacity charge and the fixed monthly fees.',
+}
+
+/**
+ * What the car's cost on the chart includes and what it does not (specs 024, 027 and 028), by the setting the figures were
+ * asked with: counted with the house is the house's price, otherwise the Norgespris with the grid owner's per-kWh charges.
+ * Null when it is not known.
+ */
+export function carCostText(included: boolean | null | undefined): string | null {
+  if (included === null || included === undefined) return null
+  return RULE_TEXT[included ? 'HousePrice' : 'NorgesPrisWithGrid']
+}
+
 // ---- The charger's state right now (spec 017) -----------------------------------------------------------------------
 
 /** How the charger drawing looks: the green line moves only while `charging`. */

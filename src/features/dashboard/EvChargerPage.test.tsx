@@ -155,6 +155,16 @@ describe('EvChargerPage', () => {
     expect(charging().textContent).not.toMatch(/kr/)
   })
 
+  it('has no cost row and never asks for the bill: the cost is on the chart (spec 024)', async () => {
+    // The MSW setup answers a request without a handler with an error, and `serve` has no bill handler.
+    serve()
+    renderPage()
+
+    expect((await screen.findAllByText('7 kWh')).length).toBeGreaterThan(0)
+    expect(screen.queryByText('Cost this month')).not.toBeInTheDocument()
+    expect(screen.queryByLabelText('Loading cost')).not.toBeInTheDocument()
+  })
+
   it('says since when the month began after the 1st', async () => {
     const third = `${TODAY.slice(0, 7)}-03`
     if (TODAY < third) return // Only meaningful from the 3rd of the month on.
@@ -276,8 +286,9 @@ describe('EvChargerPage: count the car charger with the house', () => {
 
     expect(await checkbox()).not.toBeChecked()
     expect(
-      screen.getByText("In kWh only. Costs and the bill stay the house's own."),
+      screen.getByText("The car's cost is its own figure and is added to no bill total."),
     ).toBeInTheDocument()
+    expect(screen.queryByText(/In kWh only/)).not.toBeInTheDocument()
   })
 
   it('saves a change at once and loads the locations again', async () => {

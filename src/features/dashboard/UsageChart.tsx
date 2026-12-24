@@ -9,6 +9,7 @@ import { Skeleton } from '@/components/ui/skeleton'
 import { usePeriodData } from './hooks'
 import { formatNok } from './format'
 import { periodPlan, type Period, type Unit } from './periods'
+import { carCostText } from './evCharger'
 import { buildUsageSeries, carUsageRows, type UsageRow, type UsageSeries } from './series'
 import { isolatedDot } from './chartDots'
 import { ChartTip } from './ChartTip'
@@ -110,7 +111,8 @@ const config = {
 
 /**
  * The usage tile: a day, week, month or year against the period before. `measure="car"` charts the car charger's own
- * kWh instead, for the Car tab (spec 019): kWh only, in the car's colour, from the same figures and cache as Now's.
+ * kWh, or its cost (specs 019 and 024), instead, for the Car tab: in the car's colour, from the same figures and cache
+ * as Now's. The cost is the API's (spec 028) and needs no prices here; an hour or day it could not price is "Not priced".
  */
 export function UsageChart({
   locationId,
@@ -128,13 +130,18 @@ export function UsageChart({
   // 0 = the period going on now; -1 = the one before. Not remembered: the chart always opens on now.
   const [offset, setOffset] = useState(0)
   const period = prefs.period
-  // The car is never priced per hour or day: its chart is in kWh only.
-  const unit: Unit = car ? 'kwh' : prefs.unit
-  const rowsOf = (rows: UsageRow[]) => (car ? carUsageRows(rows) : rows)
+  const { data, isLoading, isPlaceholderData, error } = usePeriodData(locationId, period, offset)
+  // The car's cost comes from API spec 028: when there is charging but no figure carries a cost, the API is older and
+  // the chart is in kWh only. Before the data is there, or without charging, the saved unit stands.
+  const carRows = car && data ? [...data.current, ...data.previous] : []
+  const carUnpriceable =
+    carRows.some((row) => row.carOwnKwh != null) &&
+    carRows.every((row) => row.carOwnNok === undefined)
+  const unit: Unit = car && carUnpriceable ? 'kwh' : prefs.unit
+  const rowsOf = (rows: UsageRow[]) => (car ? carUsageRows(rows, unit) : rows)
   // The car isn't charged every day, so its day isn't compared with yesterday; its week, month and year are (spec 019).
   const previousOf = (rows: UsageRow[]) => (car && period === 'day' ? [] : rowsOf(rows))
   const main = car ? 'var(--ev-charger)' : 'var(--usage)'
-  const { data, isLoading, isPlaceholderData, error } = usePeriodData(locationId, period, offset)
   // The title of the period asked for, shown at once while its data loads.
   const wanted = periodPlan(period, new Date(), offset).current
 
@@ -168,7 +175,7 @@ export function UsageChart({
           { value: 'year', label: 'Year' },
         ]}
       />
-      {!car && (
+      {!carUnpriceable && (
         <Segmented
           label="Unit"
           value={unit}
@@ -274,16 +281,30 @@ export function UsageChart({
         )
       : series
 
-  if (!series.hasCurrent) {
+  // The car's charging in kr, when none of its slots could be priced: the zeros of the days without charging would
+  // otherwise make it look like a priced period (spec 024).
+  const chargingRows =
+    car && unit === 'nok' ? data.current.filter((row) => row.carOwnKwh != null) : []
+  const nothingPriced =
+    chargingRows.length > 0 && chargingRows.every((row) => row.carOwnNok === null)
+
+  if (!series.hasCurrent || nothingPriced) {
     return (
       <Card>
         {header}
         <CardContent className="py-4 text-center text-sm text-muted-foreground">
           {unit === 'nok' && kwhSeries.hasCurrent ? (
-            <>
-              <p className="text-base font-semibold text-foreground">Cost needs prices</p>
-              Prices are not available yet. Switch to kWh to see your usage.
-            </>
+            car ? (
+              <>
+                <p className="text-base font-semibold text-foreground">Charging not priced</p>
+                The car&apos;s charging cannot be priced. Switch to kWh to see it.
+              </>
+            ) : (
+              <>
+                <p className="text-base font-semibold text-foreground">Cost needs prices</p>
+                Prices are not available yet. Switch to kWh to see your usage.
+              </>
+            )
           ) : car ? (
             plan.offset === 0 ? (
               <>
@@ -329,7 +350,17 @@ export function UsageChart({
   const bars = period !== 'day'
   const tickEvery = period === 'day' ? 6 : period === 'week' ? 1 : period === 'month' ? 7 : 2
   const shown = active !== null ? series.points[active] : null
-  const delta = series.deltaPercent
+  // A total or comparison that would leave out a slot not priced would be a partial figure: none is given (spec 024).
+  const carUnpriced = car && unit === 'nok' ? series.unpricedCurrent : 0
+  const delta =
+    car && unit === 'nok' && (series.unpricedCurrent > 0 || series.unpricedPrevious > 0)
+      ? null
+      : series.deltaPercent
+  const slotName = period === 'day' ? 'hour' : period === 'year' ? 'month' : 'day'
+  const carText =
+    car && unit === 'nok'
+      ? carCostText(data.current.find((row) => row.carIncluded !== undefined)?.carIncluded)
+      : null
 
   const move = (step: number) =>
     setActive((index) =>
@@ -349,8 +380,13 @@ export function UsageChart({
               {plan.offset === 0 ? `${plan.current.title} so far` : plan.current.title}
             </p>
             <p className="text-3xl font-extrabold tracking-tight tabular-nums">
-              {format(unit, series.total)}
+              {carUnpriced > 0 ? 'Not priced' : format(unit, series.total)}
             </p>
+            {carUnpriced > 0 && (
+              <p className="text-xs text-muted-foreground">
+                {`${carUnpriced} ${slotName}${carUnpriced === 1 ? '' : 's'} not priced`}
+              </p>
+            )}
           </div>
           {delta !== null && (
             <span
@@ -365,12 +401,13 @@ export function UsageChart({
           )}
         </div>
 
-        {unit === 'nok' && (
+        {unit === 'nok' && !car && (
           <p className="mt-2 text-xs text-muted-foreground">
             Cost includes VAT, the grid charge and taxes. The supplier&apos;s monthly fee and the
             grid capacity charge are not included; the bill for the month includes them.
           </p>
         )}
+        {carText && <p className="mt-2 text-xs text-muted-foreground">{carText}</p>}
 
         <div
           role="group"
@@ -424,12 +461,24 @@ export function UsageChart({
                   const point = index === undefined ? undefined : series.points[index]
                   if (!hovered || !point || index === undefined) return null
                   // An hour still to come has nothing to say.
-                  if (point.current === null && point.previous === null) return null
+                  if (
+                    point.current === null &&
+                    point.previous === null &&
+                    !(car && point.unpriced)
+                  ) {
+                    return null
+                  }
                   const next = series.points[index + 1]?.label ?? '00'
                   return (
                     <ChartTip
                       title={period === 'day' ? `${point.label}:00–${next}:00` : point.label}
-                      value={point.current === null ? 'No data yet' : format(unit, point.current)}
+                      value={
+                        point.current !== null
+                          ? format(unit, point.current)
+                          : car && point.unpriced
+                            ? 'Not priced'
+                            : 'No data yet'
+                      }
                       details={[
                         point.car !== null && `Car charging ${format(unit, point.car)}`,
                         point.heater !== null &&
@@ -624,7 +673,13 @@ export function UsageChart({
           {shown ? (
             <span>
               <b>{shown.label}</b> ·{' '}
-              {shown.current === null ? 'no data yet' : <b>{format(unit, shown.current)}</b>}
+              {shown.current !== null ? (
+                <b>{format(unit, shown.current)}</b>
+              ) : car && shown.unpriced ? (
+                <b>Not priced</b>
+              ) : (
+                'no data yet'
+              )}
               {(shown.heater !== null || shown.car !== null) && (
                 <span>
                   {[
