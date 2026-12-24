@@ -1,15 +1,18 @@
-# Contract: what the Car page reads
+# Contract: what the Car chart reads
 
-No new endpoint. `GET /api/electricity-cost/bill?locationId={id}&month={yyyy-MM}` (the app's existing
-`getMonthlyBill`), the `evCharger` part, as in API specs 019 and 027:
+No new endpoint. The chart's existing requests, with the car part as in API spec 028:
+
+- `GET /api/electricity-cost/hourly?locationId=&from=&to=` (Day view)
+- `GET /api/electricity-cost/daily?locationId=&from=&to=` (Week, Month, Year views)
 
 ```json
-"evCharger": { "kwh": 212.7, "estimated": false, "included": false, "hoursWithoutMeterReading": 0,
-  "firstHour": "2026-12-01T06:00:00Z", "lastHour": "2026-12-20T21:00:00Z", "cost": 150.20,
-  "pricedAt": "NorgesPrisWithGrid" }
+"evCharger": { "kwh": 4.4, "estimated": false, "included": false, "cost": 4.30 }
+"evCharger": { "kwh": 12.6, "estimated": false, "included": false, "hoursWithoutMeterReading": 1, "cost": 12.31 }
 ```
 
-- `cost` is NOK including VAT, not rounded, null when the car cannot be priced; added to no sum.
-- `pricedAt`: `NorgesPrisWithGrid` (own agreement, from spec 027), `HousePrice` (counted with the house),
-  `NorgesPrisPrice` (own agreement before spec 027); any other value is shown without text.
-- The wording per rule is in `research.md` R3.
+- `cost` is NOK including VAT, not rounded, **null** when the car cannot be priced; it is added to no sum. A day's cost
+  is the sum of its hours', including charging hours with no house reading, and null when any hour is null.
+- A month's daily costs add up to the bill's car cost (API spec 028, FR-006), for days that have a daily item.
+- `cost` is **absent** from an API before spec 028: the chart then offers no NOK.
+- The figures carry no `pricedAt`; the rule follows `included` (false: Norgespris plus the grid owner's per-kWh charges;
+  true: the house's price per kWh). The wording is in `research.md` R4.

@@ -34,3 +34,7 @@
 - The spec names the bill's `cost` and `pricedAt` fields because they are the API contract the page reads (as in the
   other specs); it says nothing about components or hooks.
 - The texts in FR-004 are written to be reused word for word by the iPhone app.
+
+- Re-validated after the 2026-12-23 rework (kWh/NOK switch instead of the "Cost this month" row): no markers remain; the
+  rest of `specs/024-car-cost/` (plan, research, data model, contract, quickstart, tasks) still describe the first version and
+  are to be redone by `speckit-plan` and `speckit-tasks`.

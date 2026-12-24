@@ -56,6 +56,8 @@ export interface UsagePoint {
   rest: number | null
   /** True when noticeably less of the slot's time than expected was sampled. */
   partly: boolean
+  /** The slot has a row but no value in the chosen unit: not priced in kr, never zero (spec 024). */
+  unpriced: boolean
 }
 
 export interface UsageSeries {
@@ -72,6 +74,10 @@ export interface UsageSeries {
   hasHeater: boolean
   /** True when any slot of the current period has a car charging value. */
   hasCar: boolean
+  /** Slots of the current period with a row but no value in the unit: `total` leaves them out (spec 024). */
+  unpricedCurrent: number
+  /** The same for the previous period, over the slots `previousTotal` adds up. */
+  unpricedPrevious: number
 }
 
 /** One raw API row reduced to what the chart needs: where it falls and how much it holds. */
@@ -91,6 +97,13 @@ export interface UsageRow {
   carKwh?: number | null
   /** The car's own kWh, counted with the house or not, for the Car tab's chart (spec 019); null without charging. */
   carOwnKwh?: number | null
+  /**
+   * The car's own cost in the slot (API spec 028): a number when priced, null when not priced, undefined when there is no
+   * car part or the API sends no cost. A month's is null as soon as one of its days is (spec 024).
+   */
+  carOwnNok?: number | null
+  /** The setting the car's figures were asked with; undefined without a car part. */
+  carIncluded?: boolean
 }
 
 const HOUR_IN_MS = 3_600_000
@@ -116,9 +129,18 @@ export function rowsFromHourly(items: HourlyCostItem[], now = new Date()): Usage
       ...heaterFields(item.waterHeater),
       carKwh: carKwhOf(item.evCharger),
       carOwnKwh: item.evCharger?.kwh ?? null,
+      carOwnNok: item.evCharger?.cost,
+      carIncluded: item.evCharger?.included,
       expectedMinutes: elapsedMinutes(start, new Date(start.getTime() + HOUR_IN_MS), now),
     }
   })
+}
+
+/** Adds two car costs: not priced wins, and nothing plus nothing stays nothing (a day without charging adds 0). */
+function addCarNok(a: number | null | undefined, b: number | null | undefined) {
+  if (a === null || b === null) return null
+  if (a === undefined && b === undefined) return undefined
+  return (a ?? 0) + (b ?? 0)
 }
 
 /** The minutes of an Oslo day, or its minutes so far when it is today. */
@@ -154,6 +176,8 @@ export function rowsFromDaily(
           expectedMinutes: expected,
           carKwh: car,
           carOwnKwh: own,
+          carOwnNok: item.evCharger?.cost,
+          carIncluded: item.evCharger?.included,
         },
         parts: part ? [part] : [],
       })
@@ -162,6 +186,8 @@ export function rowsFromDaily(
       row.kwh += item.totalKwh
       if (car !== null) row.carKwh = (row.carKwh ?? 0) + car
       if (own !== null) row.carOwnKwh = (row.carOwnKwh ?? 0) + own
+      row.carOwnNok = addCarNok(row.carOwnNok, item.evCharger?.cost)
+      row.carIncluded ??= item.evCharger?.included
       row.nok = cost === null ? row.nok : (row.nok ?? 0) + cost
       if (part) entry.parts.push(part)
       row.expectedMinutes = (row.expectedMinutes ?? 0) + expected
@@ -173,12 +199,17 @@ export function rowsFromDaily(
 }
 
 /**
- * The car's own kWh as rows of their own, for the Car tab's chart (spec 019): a slot without charging is 0 kWh, and a
- * period without any charging has no rows, so the chart says so instead of drawing zeros. In kWh only: never priced.
+ * The car's own kWh, or in `nok` its own cost (API spec 028), as rows of their own, for the Car tab's chart (specs 019
+ * and 024): a slot without charging is 0, a slot not priced is null in kr, and a period without any charging has no
+ * rows, so the chart says so instead of drawing zeros.
  */
-export function carUsageRows(rows: UsageRow[]): UsageRow[] {
+export function carUsageRows(rows: UsageRow[], unit: Unit = 'kwh'): UsageRow[] {
   if (!rows.some((row) => row.carOwnKwh != null)) return []
-  return rows.map((row) => ({ key: row.key, kwh: row.carOwnKwh ?? 0, nok: null }))
+  return rows.map((row) => ({
+    key: row.key,
+    kwh: row.carOwnKwh ?? 0,
+    nok: unit === 'nok' && row.carOwnNok !== null ? (row.carOwnNok ?? 0) : null,
+  }))
 }
 
 function valuesBySlot(slots: Slot[], rows: UsageRow[], unit: Unit): (number | null)[] {
@@ -220,6 +251,7 @@ export function buildUsageSeries(
       rest: heater === null && car === null ? value : restOf(value, (heater ?? 0) + (car ?? 0)),
       partly:
         heater !== null && sampled !== null && isPartlyMeasured(sampled, row?.expectedMinutes ?? 0),
+      unpriced: row !== undefined && value === null,
     }
   })
 
@@ -227,6 +259,10 @@ export function buildUsageSeries(
   const upTo = points.slice(0, last + 1)
   const total = upTo.reduce((sum, point) => sum + (point.current ?? 0), 0)
   const previousTotal = upTo.reduce((sum, point) => sum + (point.previous ?? 0), 0)
+  const previousRowKeys = new Set(previousRows.map((row) => row.key))
+  const unpricedPrevious = previousSlots
+    .slice(0, last + 1)
+    .filter((slot, i) => previousRowKeys.has(slot.key) && previous[i] === null).length
 
   return {
     points,
@@ -238,6 +274,8 @@ export function buildUsageSeries(
     hasPrevious: previous.some((value) => value !== null),
     hasHeater: points.some((point) => point.heater !== null),
     hasCar: points.some((point) => point.car !== null),
+    unpricedCurrent: points.filter((point) => point.unpriced).length,
+    unpricedPrevious,
   }
 }
 

@@ -89,6 +89,11 @@ export interface EvChargerPart {
   estimated: boolean
   /** The location's "count the car charger with the house" setting, when the figures were asked for. */
   included: boolean
+  /**
+   * What the car's kWh in the hour or day cost (API spec 028): NOK incl. VAT, not rounded, priced as on the bill;
+   * null when it cannot be priced. Absent from an API before spec 028. Added to no sum.
+   */
+  cost?: number | null
 }
 
 export interface EvChargerDayPart extends EvChargerPart {

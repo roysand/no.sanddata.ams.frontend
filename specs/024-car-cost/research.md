@@ -2,62 +2,75 @@
 
 ## R1 — Where the cost comes from
 
-**Decision**: Read the current month's bill with the existing `useMonthlyBill(locationId, osloMonth(now), true)` and
-use its `evCharger` part.
+**Decision**: Read `evCharger.cost` from the hourly items (Day view) and daily items (Week, Month, Year), which
+`fetchPeriod` already requests for the chart and its previous period.
 
-**Why**: The API prices the car only on the bill (spec 019 FR-006: not per hour or day). The hook's key
-(`['cost','bill',locationId,month]`) is shared with the Bill card and the Expected bill card, so a page that has read
-the bill already costs no request, and an admin pricing change refetches it. `getMonthlyBill` already normalises
-`cost` and `pricedAt` to null.
+**Why**: API spec 028 (deployed 2026-12-23) puts the car's cost per hour and per day on the car part: NOK incl. VAT, not
+rounded, null when it cannot be priced, priced by the rule the bill uses, so a month's days add up to the bill. The
+bill is no longer needed on the Car page. An older API leaves `cost` out (undefined), which is different from null.
 
-**Alternatives**: a new endpoint (the API does not have one, and none is needed); adding the cost to the daily figures
-(a per-day cost would need a new API field and is out of scope).
+**Alternatives**: keep the bill row and add the chart (two sources for one figure; rejected, Roy asked for the row to go);
+price in the app from rates (the app must not compute prices).
 
-## R2 — One pure function for what the row shows
+## R2 — Rows carry the car's cost, with three states
 
-**Decision**: `carCost(part: EvChargerBillPart | null, monthKwh: number | null)` in `evCharger.ts` returns `null` (no
-row) or `{ amount, rule, kilowattHours }`, as the iPhone app's `CarCost` does:
+**Decision**: `UsageRow` gains `carOwnNok?: number | null` and `carIncluded?: boolean | null`. From an item:
+`carOwnNok = item.evCharger?.cost` (number: priced; null: not priced; undefined: no part, or an API without `cost`);
+`carIncluded = item.evCharger?.included`. For the year view's month rows, `carOwnNok` is the sum of the days': null as
+soon as one day is null, undefined only while no day has one, a number otherwise, so a month with an unpriced day is
+unpriced and never a partial sum. `carUsageRows(rows, unit)` gives for NOK `carOwnNok === null ? null : (carOwnNok ?? 0)`:
+a slot without charging is 0, an unpriced one null.
 
-- `part` null, or `part.pricedAt` null → null (FR-003).
-- `part.cost` null → amount "Not priced", rule null, kWh note null (FR-002).
-- otherwise amount = `(estimated ? 'about ' : '') + formatNok(cost)`; rule text by `pricedAt` (R3); the kWh note
-  "for X kWh" only when `|part.kwh − monthKwh| ≥ 0.05` (the bill stops at the last full hour, the daily figures include
-  the running one), else null.
+**Why**: the three states are exactly spec FR-003 and FR-006; the existing `row.nok` summing (`cost === null ? row.nok
+: ...`) skips nulls, which is right for nothing here and would be a silent partial sum.
 
-**Why**: the branches are the logic worth testing; the component stays a layout.
+## R3 — "Not priced" and the totals
 
-## R3 — The wording
+**Decision**: `buildUsageSeries` counts `unpricedCurrent` and `unpricedPrevious`: slots that have a row but no value in the
+chosen unit (a house row without a price counts too, but only the car's chart reads the counts). `UsagePoint` gains
+`unpriced`. In the Car chart in NOK: a point with `unpriced` has no bar and its tip says "Not priced"; if
+`unpricedCurrent > 0` the headline figure reads "Not priced" with "N hours/days not priced" under it, and the
+comparison badge is hidden also when `unpricedPrevious > 0`; if no slot is priced the existing empty state is used with
+car wording ("Charging not priced" / "The car's charging cannot be priced. Switch to kWh to see it.").
 
-**Decision**: constants keyed by rule in `evCharger.ts`, the texts of spec FR-004:
+**Why**: `series.total` sums `current ?? 0`, so a null slot would silently lower the total (FR-003, SC-003).
 
-| `pricedAt`           | Text                                                                                                                                                  |
-| -------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `NorgesPrisWithGrid` | "Norgespris price plus the grid energy charge, the electricity tax and the Enova fee, with VAT. Not included: the capacity charge, the fixed monthly fees and the supplier markup." |
-| `HousePrice`         | "The house's price per kWh: energy, supplier markup, grid energy charge, taxes and VAT. Not included: the capacity charge and the fixed monthly fees." |
-| `NorgesPrisPrice`    | "Norgespris price with VAT, energy only." (an API from before spec 027)                                                                               |
-| anything else        | no text                                                                                                                                               |
+## R4 — The wording, and where it sits
 
-**Why**: Roy asked to say in text what is added and what is not; the iPhone app reuses these words.
+**Decision**: `carCostText(included)` in `evCharger.ts`, from the first version's `RULE_TEXT`:
 
-## R4 — Layout and the setting line
+| `included`                     | Text                                                                                                                                                                  |
+| ------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| false (own agreement)          | "Norgespris price plus the grid energy charge, the electricity tax and the Enova fee, with VAT. Not included: the capacity charge, the fixed monthly fees and the supplier markup." |
+| true (counted with the house)  | "The house's price per kWh: energy, supplier markup, grid energy charge, taxes and VAT. Not included: the capacity charge and the fixed monthly fees."               |
 
-**Decision**: In the Charging card's `<dl>`, after "This month": a `dt` "Cost this month" with a `dd` for the amount
-(and the kWh note, as the "since" note under This month), then a second `dd` spanning both columns with the rule text in
-`text-xs text-muted-foreground`. Reading order is dt, amount, text, one reading for a screen reader (FR-009). The
-caption under the checkbox becomes "The car's cost is its own figure and is added to no bill total." (FR-007).
+It replaces the house chart's NOK note ("Cost includes VAT, the grid charge and taxes. The supplier's monthly fee ...")
+for the car, in the same place under the headline figure, in `text-xs text-muted-foreground`; with kWh chosen there is
+none. `included` comes from the first row with a car part in the current period (`carIncluded`); with no charging in the
+period there is no text, because there is no cost.
 
-**Why**: a long text in the right-hand column would wrap in a narrow column on a phone; spanning keeps it readable at
-375 px.
+**Why**: figures do not carry `pricedAt` (API spec 028 decision), and `included` selects the rule exactly (the setting
+off is the own agreement, on is the house's price).
 
-## R5 — Loading, failure and no row
+## R5 — Removing the first version
 
-**Decision**: while the bill loads and the page already shows charging kWh, the row shows a small `Skeleton`; if the
-bill fails the row shows `error.message` in `text-destructive` and the kWh rows stay; with no charging (`month` null),
-no `pricedAt` or no car part, no row (and no skeleton) so a location without charging shows nothing new.
+**Decision**: delete from `EvChargerPage.tsx` the `useMonthlyBill` read, the "Cost this month" row, its skeleton, error
+and rule text; delete `carCost` and `CarCostView` from `evCharger.ts` and their tests; keep the setting caption ("The
+car's cost is its own figure and is added to no bill total."). `EvChargerPricedAt` and the bill's `cost`/`pricedAt`
+types stay: they are the bill's, read by the History tab.
 
-**Why**: SC-005 and FR-010: the rest of the page behaves as before.
+**Why**: spec FR-005; dead code and a second source of the figure are worse than none.
 
-## R6 — Types
+## R6 — The switch and the preference
 
-**Decision**: add `'NorgesPrisWithGrid'` to `EvChargerPricedAt` and update its doc; the `(string & {})` tail stays so
-an unknown rule type-checks.
+**Decision**: the Car chart shows the Unit switch when the API prices the car: any loaded row has `carOwnNok !==
+undefined`. While loading it is shown as the saved preference says. If the saved unit is NOK and the loaded data has no
+cost (an older API), the chart uses kWh and shows no switch. The choice is stored under the car's key (`ams.car-chart`),
+which already holds `{ period, unit }`.
+
+**Why**: spec FR-001, FR-006; no new storage.
+
+## R7 — Not in scope here
+
+The chart marks no estimate for kWh, so none is marked for kroner. The Now chart keeps `car: null` in NOK (the car is not
+priced as a part of the house).

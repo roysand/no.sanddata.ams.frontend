@@ -9,7 +9,7 @@ import {
   recentWindow,
   rowsFromHourly,
 } from './series'
-import type { DailyCostItem, HourlyCostItem, WaterHeaterPart } from './types'
+import type { DailyCostItem, EvChargerPart, HourlyCostItem, WaterHeaterPart } from './types'
 
 const NOW = new Date('2026-11-13T12:24:30Z')
 
@@ -868,5 +868,181 @@ describe('buildRecentUsage water heating kWh (spec 014, US3)', () => {
 
     expect(result.heaterKwh).toBeNull()
     expect(result.heaterShare).toBeNull()
+  })
+})
+
+describe("the car's cost in the rows and the series (spec 024)", () => {
+  const LATER = new Date('2026-12-01T00:00:00Z')
+  const priced = (
+    kwh: number,
+    cost: number | null | undefined,
+    included = false,
+  ): EvChargerPart => ({
+    kwh,
+    estimated: false,
+    included,
+    ...(cost === undefined ? {} : { cost }),
+  })
+  const hour = (hourStart: string, evCharger: EvChargerPart | null): HourlyCostItem => ({
+    hourStart,
+    consumptionKwh: 1,
+    totalKwh: 1,
+    pricingModel: 'Spot',
+    actual: { ratePerKwh: 1, cost: 1 },
+    comparison: null,
+    waterHeater: null,
+    evCharger,
+  })
+  const day = (date: string, evCharger: EvChargerPart | null): DailyCostItem => ({
+    date,
+    consumptionKwh: 10,
+    totalKwh: 10,
+    pricingModel: 'Spot',
+    actual: { cost: 10 },
+    comparison: null,
+    waterHeater: null,
+    evCharger: evCharger && { ...evCharger, hoursWithoutMeterReading: 0 },
+  })
+
+  describe('rows', () => {
+    it('carries the part’s cost and setting from an hourly item', () => {
+      const [a, b, c, d] = rowsFromHourly(
+        [
+          hour('2026-11-20T18:00:00Z', priced(3, 2.4, true)),
+          hour('2026-11-20T19:00:00Z', priced(2, null)),
+          hour('2026-11-20T20:00:00Z', priced(2, undefined)),
+          hour('2026-11-20T21:00:00Z', null),
+        ],
+        LATER,
+      )
+
+      expect(a).toMatchObject({ carOwnNok: 2.4, carIncluded: true })
+      expect(b).toMatchObject({ carOwnNok: null, carIncluded: false })
+      expect(c.carOwnNok).toBeUndefined() // an API without the cost
+      expect(d.carOwnNok).toBeUndefined() // no charging
+      expect(d.carIncluded).toBeUndefined()
+    })
+
+    it('carries the part’s cost from a daily item', () => {
+      const [a, b] = rowsFromDaily(
+        [day('2026-11-19', priced(10, 7.5)), day('2026-11-20', priced(5, null))],
+        false,
+        LATER,
+      )
+
+      expect(a.carOwnNok).toBe(7.5)
+      expect(b.carOwnNok).toBeNull()
+    })
+
+    it('sums the days of a month, and one day not priced makes the month not priced', () => {
+      const rows = rowsFromDaily(
+        [
+          day('2026-11-18', null),
+          day('2026-11-19', priced(10, 7.5)),
+          day('2026-11-20', priced(5, 2.5)),
+          day('2026-10-19', priced(10, 7.5)),
+          day('2026-10-20', priced(5, null)),
+          day('2026-09-20', null),
+          day('2026-08-20', priced(5, undefined)),
+        ],
+        true,
+        LATER,
+      )
+      const by = (key: string) => rows.find((row) => row.key === key)!
+
+      expect(by('2026-11').carOwnNok).toBe(10) // a day without charging adds nothing
+      expect(by('2026-10').carOwnNok).toBeNull()
+      expect(by('2026-09').carOwnNok).toBeUndefined()
+      expect(by('2026-08').carOwnNok).toBeUndefined()
+    })
+
+    it('keeps null when a not priced day comes after a priced one, and the other way round', () => {
+      const [first] = rowsFromDaily(
+        [day('2026-11-19', priced(5, null)), day('2026-11-20', priced(5, 2.5))],
+        true,
+        LATER,
+      )
+      const [second] = rowsFromDaily(
+        [day('2026-11-19', priced(5, 2.5)), day('2026-11-20', priced(5, null))],
+        true,
+        LATER,
+      )
+
+      expect(first.carOwnNok).toBeNull()
+      expect(second.carOwnNok).toBeNull()
+    })
+  })
+
+  describe('carUsageRows in NOK', () => {
+    const rows = rowsFromHourly(
+      [
+        hour('2026-11-20T18:00:00Z', priced(3, 2.4)),
+        hour('2026-11-20T19:00:00Z', priced(2, null)),
+        hour('2026-11-20T20:00:00Z', null),
+      ],
+      LATER,
+    )
+
+    it('gives the cost, null for not priced, and 0 for no charging', () => {
+      expect(carUsageRows(rows, 'nok').map((row) => row.nok)).toEqual([2.4, null, 0])
+    })
+
+    it('is as before in kWh', () => {
+      expect(carUsageRows(rows).map((row) => [row.kwh, row.nok])).toEqual([
+        [3, null],
+        [2, null],
+        [0, null],
+      ])
+      expect(carUsageRows(rows, 'kwh')).toEqual(carUsageRows(rows))
+    })
+
+    it('still gives no rows without any charging', () => {
+      const none = rowsFromHourly([hour('2026-11-20T18:00:00Z', null)], LATER)
+
+      expect(carUsageRows(none, 'nok')).toEqual([])
+    })
+  })
+
+  describe('unpriced slots in the series', () => {
+    const slots = (keys: string[]) => keys.map((key) => ({ key, label: key }))
+    const row = (key: string, nok: number | null) => ({ key, kwh: 1, nok })
+
+    it('counts the slots that have a row but no value, in both periods', () => {
+      const series = buildUsageSeries(
+        slots(['a', 'b', 'c']),
+        [row('a', 1), row('b', null)],
+        slots(['p', 'q', 'r']),
+        [row('p', null), row('q', null), row('r', 2)],
+        'nok',
+      )
+
+      expect(series.points.map((point) => point.unpriced)).toEqual([false, true, false])
+      expect(series.unpricedCurrent).toBe(1) // 'c' has no row at all: not counted
+      // The comparison adds up the slots to the last one with a value ('a'), so only 'p' matters.
+      expect(series.unpricedPrevious).toBe(1)
+    })
+
+    it('counts the previous period only over the slots the comparison adds up', () => {
+      const series = buildUsageSeries(
+        slots(['a', 'b', 'c']),
+        [row('a', 1), row('b', 1)],
+        slots(['p', 'q', 'r']),
+        [row('p', 1), row('q', null), row('r', null)],
+        'nok',
+      )
+
+      expect(series.unpricedCurrent).toBe(0)
+      expect(series.unpricedPrevious).toBe(1) // 'r' is past the last current slot
+    })
+
+    it('counts none when every row has a value, or in kWh', () => {
+      const all = buildUsageSeries(slots(['a']), [row('a', 1)], slots(['p']), [row('p', 1)], 'nok')
+      const kwh = buildUsageSeries(slots(['a']), [row('a', null)], slots(['p']), [], 'kwh')
+
+      expect(all.unpricedCurrent).toBe(0)
+      expect(all.unpricedPrevious).toBe(0)
+      expect(kwh.unpricedCurrent).toBe(0)
+      expect(kwh.points[0].unpriced).toBe(false)
+    })
   })
 })
