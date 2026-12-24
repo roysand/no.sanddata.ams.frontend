@@ -348,6 +348,12 @@ describe('BillCard car charging cost (spec 016)', () => {
     )
   })
 
+  it('gives the cost at the Norgespris price plus grid charges since API spec 027', async () => {
+    expect(await note({ included: false, cost: 106.35, pricedAt: 'NorgesPrisWithGrid' })).toBe(
+      'Car charging in July 2026: 212,7 kWh · 106,35 kr at the Norgespris price plus grid charges · not counted with the house',
+    )
+  })
+
   it("gives the cost at the house's price when the car is counted with the house", async () => {
     expect(await note({ included: true, cost: 98.2, pricedAt: 'HousePrice' })).toBe(
       "Car charging in July 2026: 212,7 kWh · 98,20 kr at the house's price · counted with the house",

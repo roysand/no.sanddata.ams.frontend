@@ -185,8 +185,13 @@ export function WaterHeaterBillNote({ bill }: { bill: MonthlyBill }) {
   )
 }
 
-/** How the car's cost was priced, as the note says it; nothing for a rule the app doesn't know (spec 016, R2). */
+/**
+ * How the car's cost was priced, as the note says it; nothing for a rule the app doesn't know (spec 016, R2).
+ * `NorgesPrisWithGrid` is the own agreement since API spec 027 (the grid owner's per-kWh charges are in it too);
+ * `NorgesPrisPrice` is what an API before it sends. What is left out is said on the Car page's chart, not in this line.
+ */
 const PRICED_AT_TEXT: Record<string, string> = {
+  NorgesPrisWithGrid: ' at the Norgespris price plus grid charges',
   NorgesPrisPrice: ' at the Norgespris price',
   HousePrice: " at the house's price",
 }
@@ -200,7 +205,8 @@ function carCostText(part: EvChargerBillPart): string | null {
 
 /**
  * What the car charged in the month (API spec 016), below the water heating note, and what it cost so far (API spec
- * 019): at the Norgespris price when not counted with the house, at the house's price when counted. The cost is set
+ * 019): at the Norgespris price plus grid charges when not counted with the house (spec 027), at the house's price when
+ * counted. The cost is set
  * apart in small text and adds to no sum, and it is never projected.
  */
 export function EvChargerBillNote({ bill }: { bill: MonthlyBill }) {
