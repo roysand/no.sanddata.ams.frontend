@@ -172,8 +172,12 @@ total.", no "Cost this month", and no bill request.
       by one: `types.ts`, `series.ts`, `series.test.ts`, `UsageChart.tsx`, `UsageChart.test.tsx`, `evCharger.ts`,
       `evCharger.test.ts`, `EvChargerPage.tsx`, `EvChargerPage.test.tsx` (under `src/features/dashboard/`), and
       `git status` shows only those and `specs/024-car-cost/`.
-- [ ] T018 Run the app locally against the API (quickstart steps 1–7) and look at the Car chart in NOK at 375 px, light
+- [X] T018 Run the app locally against the API (quickstart steps 1–7) and look at the Car chart in NOK at 375 px, light
       and dark. Record what was and was not seen.
+      _Done by Roy, 2026-12-28, in his own browser: he looked at the Car chart in NOK and said it looks great. What was
+      not recorded: the width, light or dark, or which quickstart steps he went through. I did not see it myself (no
+      browser was connected to me); the figures are covered by the tests, and the same figures were checked on the
+      iPhone (iOS spec 014 step 4)._
 - [ ] T019 Update PR #91's title and description for the new content (the switch, not the row), note that API spec 028 is
       deployed and that the chart in NOK needs it, and push. Merging deploys to Azure: merge only when Roy says so.
 - [ ] T020 (Roy) Check against production: the Month view in NOK for Hjemme gives the headline figure that equals the bill's
