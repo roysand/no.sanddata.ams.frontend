@@ -170,7 +170,7 @@ describe('HeaterUsageCard electricity (spec 022)', () => {
 
   beforeEach(() => localStorage.clear())
 
-  it('starts on hot water, with the switch above the periods', async () => {
+  it('starts on hot water, with the periods above the switch', async () => {
     server.use(serveHotWater(() => today()).handler)
     renderCard()
     const region = await card()
@@ -182,6 +182,47 @@ describe('HeaterUsageCard electricity (spec 022)', () => {
       'aria-pressed',
       'false',
     )
+    expect(within(region).getByRole('button', { name: 'kr' })).toHaveAttribute(
+      'aria-pressed',
+      'false',
+    )
+    const period = within(region).getByRole('group', { name: 'Period' })
+    const chart = within(region).getByRole('group', { name: 'Chart' })
+    expect(period.compareDocumentPosition(chart)).toBe(Node.DOCUMENT_POSITION_FOLLOWING)
+  })
+
+  it("shows today's cost in kr, and remembers the choice", async () => {
+    const user = userEvent.setup()
+    server.use(serveHotWater(() => today()).handler)
+    server.use(...serveElectricity({ hourly: hours }).handlers)
+    const { unmount } = renderCard()
+    await within(await card()).findByText(/Total V40 used/)
+
+    await user.click(screen.getByRole('button', { name: 'kr' }))
+    const region = await screen.findByRole('region', { name: 'Electricity cost' })
+    expect(
+      await within(region).findByRole('figure', {
+        name: /^Electricity cost, Today: 9,00.kr in total, most at 00:00–01:00/,
+      }),
+    ).toBeInTheDocument()
+    expect(plain(region.textContent)).toMatch(/Electricity cost 9,00 kr so far/)
+    expect(localStorage.getItem('ams.heaterChart')).toBe('cost')
+    unmount()
+
+    renderCard()
+    expect(await screen.findByRole('region', { name: 'Electricity cost' })).toBeInTheDocument()
+  })
+
+  it('says the cost is unknown rather than 0 kr when nothing is priced', async () => {
+    localStorage.setItem('ams.heaterChart', 'cost')
+    server.use(
+      ...serveElectricity({ hourly: () => hourlyDay(todayDate, { 0: heaterPart(3, null) }) })
+        .handlers,
+    )
+    renderCard()
+    const region = await screen.findByRole('region', { name: 'Electricity cost' })
+    expect(await within(region).findByText(/can't be priced/)).toBeInTheDocument()
+    expect(within(region).queryByRole('figure')).not.toBeInTheDocument()
   })
 
   it("shows today's electricity in kWh and kr, and remembers the choice", async () => {
@@ -250,9 +291,7 @@ describe('HeaterUsageCard electricity (spec 022)', () => {
     server.use(...electric.handlers)
     renderCard()
     await user.click(within(await electricity()).getByRole('button', { name: 'Year' }))
-    expect(
-      await within(await electricity()).findByText(/^5 kWh · 10,00 kr$/),
-    ).toBeInTheDocument()
+    expect(await within(await electricity()).findByText(/^5 kWh · 10,00 kr$/)).toBeInTheDocument()
     await waitFor(() =>
       expect(electric.asked).toContainEqual(
         expect.objectContaining({

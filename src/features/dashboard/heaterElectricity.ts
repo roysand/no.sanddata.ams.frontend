@@ -109,6 +109,12 @@ export interface ElectricityTotal {
   costMissing: boolean
 }
 
+/** There are kWh but none of them has a cost, so a chart in kr would show nothing true. */
+export function nothingPriced(rows: ElectricityRow[]): boolean {
+  const used = rows.filter((row) => (row.kwh ?? 0) > 0)
+  return used.length > 0 && used.every((row) => row.cost === null)
+}
+
 /** The period's total; null when no part was measured (never zeros). */
 export function electricityTotal(rows: ElectricityRow[]): ElectricityTotal | null {
   const present = rows.filter((row) => row.kwh !== null)
@@ -132,14 +138,19 @@ export interface HeaterKwh {
 /** The bar's series: `h0Kwh`, `h1Kwh` …, null for a heater with no figure in the part. */
 export const kwhKey = (index: number) => `h${index}Kwh` as const
 
+/** The same in kr: `h0Cost`, `h1Cost` …, null for a heater with no cost in the part. */
+export const costKey = (index: number) => `h${index}Cost` as const
+
 export type StackedElectricityRow = {
   key: string
   label: string
   span: string
   /** The heaters' kWh added up; null when no heater has a figure. */
   kwh: number | null
+  /** The heaters' known costs added up; null when no heater has one. */
+  cost: number | null
   perHeater: HeaterKwh[]
-} & Record<`h${number}Kwh`, number | null>
+} & Record<`h${number}Kwh` | `h${number}Cost`, number | null>
 
 /**
  * The rows of several heaters in one set of bars. A heater without rows (failed or still loading) contributes
@@ -156,12 +167,19 @@ export function stackElectricity(
       return { name, kwh: row?.kwh ?? null, cost: row?.cost ?? null, capped: row?.capped ?? false }
     })
     const present = perHeater.filter((heater) => heater.kwh !== null)
-    const series = Object.fromEntries(heaters.map((_, h) => [kwhKey(h), perHeater[h].kwh]))
+    const priced = perHeater.filter((heater) => heater.cost !== null)
+    const series = Object.fromEntries(
+      perHeater.flatMap((heater, h) => [
+        [kwhKey(h), heater.kwh],
+        [costKey(h), heater.cost],
+      ]),
+    )
     return {
       key: part.key,
       label: part.label,
       span: part.span,
       kwh: present.length === 0 ? null : present.reduce((sum, h) => sum + (h.kwh ?? 0), 0),
+      cost: priced.length === 0 ? null : priced.reduce((sum, h) => sum + (h.cost ?? 0), 0),
       perHeater,
       ...series,
     } as StackedElectricityRow

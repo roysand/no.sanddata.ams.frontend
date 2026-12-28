@@ -13,6 +13,7 @@ import {
   electricityRows,
   electricityText,
   electricityTotal,
+  nothingPriced,
   withLevels,
   type ElectricityRow,
   type ElectricityTotal,
@@ -73,8 +74,9 @@ function HotWaterView({ locationId, periodState, chart, onChart }: ViewProps) {
   const header = (
     <CardHeader>
       <CardTitle className="text-base font-extrabold">Hot water used</CardTitle>
-      <ChartSwitch value={chart} onChange={onChart} />
-      <HotWaterPeriodControls state={periodState} busy={isPlaceholderData} />
+      <HotWaterPeriodControls state={periodState} busy={isPlaceholderData}>
+        <ChartSwitch value={chart} onChange={onChart} />
+      </HotWaterPeriodControls>
     </CardHeader>
   )
 
@@ -230,7 +232,7 @@ const levelFill = (level: PriceLevel | null) =>
 
 /**
  * The heater's own electricity (spec 022): a bar in kWh per hour, day or month of the chosen period, its total in kWh
- * and kr, and on a Day each hour in its price level's colour. A time without a figure is a gap, never 0.
+ * and kr, or (`chart` "cost") the same in kr per bar, and on a Day each hour in its price level's colour. A time without a figure is a gap, never 0.
  */
 function ElectricityView({ locationId, periodState, chart, onChart }: ViewProps) {
   const { period, offset, view, now } = periodState
@@ -250,6 +252,8 @@ function ElectricityView({ locationId, periodState, chart, onChart }: ViewProps)
   const leveled =
     period === 'day' && prices.data ? withLevels(rows, buildPriceDay(prices.data.items, now)) : rows
   const total = data ? electricityTotal(leveled) : null
+  const cost = chart === 'cost'
+  const title = cost ? 'Electricity cost' : 'Electricity used'
 
   let body
   if (isLoading) {
@@ -268,14 +272,20 @@ function ElectricityView({ locationId, periodState, chart, onChart }: ViewProps)
           : `No water heating recorded ${view.inline}.`}
       </p>
     )
+  } else if (cost && nothingPriced(leveled)) {
+    body = (
+      <p className="py-4 text-center text-sm text-muted-foreground">
+        The electricity used can&apos;t be priced. Switch to Electricity to see the kWh.
+      </p>
+    )
   } else {
     const hasCost = leveled.some((row) => row.cost !== null)
     body = (
       <>
         <p className="text-sm text-muted-foreground">
-          Electricity used{' '}
+          {title}{' '}
           <span className="text-xl font-extrabold text-foreground tabular-nums">
-            {electricityText(total, hasCost)}
+            {cost ? formatNok(total.cost) : electricityText(total, hasCost)}
           </span>
           {offset === 0 && ' so far'}
         </p>
@@ -289,6 +299,7 @@ function ElectricityView({ locationId, periodState, chart, onChart }: ViewProps)
           period={period}
           title={view.title}
           total={total}
+          cost={cost}
           now={now}
         />
       </>
@@ -296,16 +307,17 @@ function ElectricityView({ locationId, periodState, chart, onChart }: ViewProps)
   }
 
   return (
-    <section aria-label="Electricity used">
+    <section aria-label={title}>
       <Card>
         <CardHeader>
-          <CardTitle className="text-base font-extrabold">Electricity used</CardTitle>
-          <ChartSwitch value={chart} onChange={onChart} />
+          <CardTitle className="text-base font-extrabold">{title}</CardTitle>
           <HotWaterPeriodControls
             state={periodState}
             busy={isPlaceholderData}
             canGoBack={offset === 0 || total !== null}
-          />
+          >
+            <ChartSwitch value={chart} onChange={onChart} />
+          </HotWaterPeriodControls>
         </CardHeader>
         <CardContent className="space-y-3">{body}</CardContent>
       </Card>
@@ -318,25 +330,28 @@ function ElectricityChart({
   period,
   title,
   total,
+  cost,
   now,
 }: {
   rows: ElectricityRow[]
   period: HotWaterPeriod
   title: string
   total: ElectricityTotal
+  cost: boolean
   now: Date
 }) {
-  const largest = rows.reduce<ElectricityRow | null>(
-    (best, row) => (row.kwh !== null && row.kwh > (best?.kwh ?? 0) ? row : best),
-    null,
-  )
+  const key = cost ? 'cost' : 'kwh'
+  const largest = rows.reduce<ElectricityRow | null>((best, row) => {
+    const value = row[key]
+    return value !== null && value > (best?.[key] ?? 0) ? row : best
+  }, null)
   const labels = new Map(rows.map((row) => [row.key, row.label]))
   const hasLevels = rows.some((row) => row.level !== null)
   const hasNoPrice = hasLevels && rows.some((row) => (row.kwh ?? 0) > 0 && row.level === null)
 
   return (
     <figure
-      aria-label={`Electricity used, ${title}: ${formatKwh(total.kwh)} in total${largest ? `, most at ${largest.span}` : ''}`}
+      aria-label={`Electricity ${cost ? 'cost' : 'used'}, ${title}: ${cost ? formatNok(total.cost) : formatKwh(total.kwh)} in total${largest ? `, most at ${largest.span}` : ''}`}
     >
       <ChartContainer config={electricityConfig} className="aspect-auto h-48 w-full">
         <BarChart data={rows} margin={{ top: 8, right: 8, left: 0, bottom: 0 }}>
@@ -385,7 +400,7 @@ function ElectricityChart({
               )
             }}
           />
-          <Bar dataKey="kwh" radius={[4, 4, 0, 0]} maxBarSize={28} isAnimationActive={false}>
+          <Bar dataKey={key} radius={[4, 4, 0, 0]} maxBarSize={28} isAnimationActive={false}>
             {rows.map((row) => (
               <Cell key={row.key} fill={levelFill(row.level)} />
             ))}

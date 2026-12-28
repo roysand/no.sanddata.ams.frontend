@@ -383,6 +383,21 @@ describe('AllWaterHeatersPage', () => {
       expect(localStorage.getItem('ams.heaterChart')).toBe('electricity')
     })
 
+    it('stacks the heaters in kr, with their sum and each heater named', async () => {
+      serve()
+      server.use(...serveElectricity({ hourly: hours }).handlers)
+      const user = userEvent.setup()
+      renderPage()
+      await user.click(await screen.findByRole('button', { name: 'kr' }))
+      const card = await screen.findByRole('region', { name: 'Electricity cost' })
+
+      expect(
+        await within(card).findByRole('figure', {
+          name: /^Electricity cost, Today: 12,00.kr in total, Hjemme 6,00.kr, Hytta 6,00.kr/,
+        }),
+      ).toBeInTheDocument()
+    })
+
     it('names the heater whose electricity is missing, draws the other and leaves it out of the total', async () => {
       serve()
       server.use(
