@@ -80,7 +80,7 @@ describe('UsageChart', () => {
     renderWithQuery(<UsageChart locationId="l1" />)
 
     await screen.findByText(/Today so far/)
-    await user.click(screen.getByRole('button', { name: 'NOK' }))
+    await user.click(screen.getByRole('button', { name: 'kr' }))
 
     expect(await screen.findByText(/6,00/)).toBeInTheDocument() // 3 hours x 2 kr
   })
@@ -91,7 +91,7 @@ describe('UsageChart', () => {
     renderWithQuery(<UsageChart locationId="l1" />)
 
     await screen.findByText(/Today so far/)
-    await user.click(screen.getByRole('button', { name: 'NOK' }))
+    await user.click(screen.getByRole('button', { name: 'kr' }))
 
     expect(
       await screen.findByText(
@@ -143,7 +143,7 @@ describe('UsageChart', () => {
 
     await screen.findByText(/Today so far/)
     await user.click(screen.getByRole('button', { name: 'Month' }))
-    await user.click(screen.getByRole('button', { name: 'NOK' }))
+    await user.click(screen.getByRole('button', { name: 'kr' }))
 
     expect(JSON.parse(localStorage.getItem('ams.chart')!)).toEqual({ period: 'month', unit: 'nok' })
   })
@@ -169,7 +169,7 @@ describe('UsageChart', () => {
     renderWithQuery(<UsageChart locationId="l1" />)
 
     await screen.findByText(/Today so far/)
-    await user.click(screen.getByRole('button', { name: 'NOK' }))
+    await user.click(screen.getByRole('button', { name: 'kr' }))
 
     expect(await screen.findByText('Cost needs prices')).toBeInTheDocument()
     await user.click(screen.getByRole('button', { name: 'kWh' }))
@@ -360,7 +360,7 @@ describe('UsageChart water heating', () => {
     const user = userEvent.setup()
     renderWithQuery(<UsageChart locationId="l1" />)
     await screen.findByText(/Today so far/)
-    await user.click(screen.getByRole('button', { name: 'NOK' }))
+    await user.click(screen.getByRole('button', { name: 'kr' }))
 
     await selectFirstHour(user)
 
@@ -395,7 +395,7 @@ describe('UsageChart water heating', () => {
     const user = userEvent.setup()
     renderWithQuery(<UsageChart locationId="l1" />)
     await screen.findByText(/Today so far/)
-    await user.click(screen.getByRole('button', { name: 'NOK' }))
+    await user.click(screen.getByRole('button', { name: 'kr' }))
 
     await selectFirstHour(user)
 
@@ -478,7 +478,7 @@ describe('UsageChart car charging (spec 013)', () => {
     const user = userEvent.setup()
     renderWithQuery(<UsageChart locationId="l1" />)
     await screen.findByText(/Today so far/)
-    await user.click(screen.getByRole('button', { name: 'NOK' }))
+    await user.click(screen.getByRole('button', { name: 'kr' }))
 
     await selectFirstHour(user)
 
@@ -517,7 +517,7 @@ describe('UsageChart car charging (spec 013)', () => {
       renderWithQuery(<UsageChart locationId="l1" measure="car" />)
       await screen.findByText(/Today so far/)
 
-      expect(screen.queryByRole('button', { name: 'NOK' })).not.toBeInTheDocument()
+      expect(screen.queryByRole('button', { name: 'kr' })).not.toBeInTheDocument()
       const chart = screen.getByRole('group', { name: /^Car charging, Today\. Use the arrow keys/ })
       chart.focus()
       await user.keyboard('{ArrowRight}')
@@ -660,7 +660,7 @@ describe('UsageChart car charging (spec 013)', () => {
 
         expect(await screen.findByText('3 kWh', { selector: 'p' })).toBeInTheDocument()
         expect(screen.getByRole('button', { name: 'kWh' })).toBeInTheDocument()
-        expect(screen.getByRole('button', { name: 'NOK' })).toBeInTheDocument()
+        expect(screen.getByRole('button', { name: 'kr' })).toBeInTheDocument()
       })
 
       it('shows the cost as the headline and in the tip when NOK is chosen', async () => {
@@ -669,7 +669,7 @@ describe('UsageChart car charging (spec 013)', () => {
         renderWithQuery(<UsageChart locationId="l1" measure="car" />)
         await screen.findByText(/Today so far/)
 
-        await user.click(screen.getByRole('button', { name: 'NOK' }))
+        await user.click(screen.getByRole('button', { name: 'kr' }))
 
         expect(await screen.findByText(/^3,50\skr$/, { selector: 'p' })).toBeInTheDocument()
         const chart = screen.getByRole('group', { name: /^Car charging, Today\./ })
@@ -693,7 +693,7 @@ describe('UsageChart car charging (spec 013)', () => {
         const user = userEvent.setup()
         const { unmount } = renderWithQuery(<UsageChart locationId="l1" measure="car" />)
         await screen.findByText(/Today so far/)
-        await user.click(screen.getByRole('button', { name: 'NOK' }))
+        await user.click(screen.getByRole('button', { name: 'kr' }))
         await screen.findByText(/^2,40\skr$/, { selector: 'p' })
         unmount()
 
@@ -710,7 +710,7 @@ describe('UsageChart car charging (spec 013)', () => {
         renderWithQuery(<UsageChart locationId="l1" measure="car" />)
 
         expect(await screen.findByText('3 kWh', { selector: 'p' })).toBeInTheDocument()
-        expect(screen.queryByRole('button', { name: 'NOK' })).not.toBeInTheDocument()
+        expect(screen.queryByRole('button', { name: 'kr' })).not.toBeInTheDocument()
       })
     })
 
@@ -720,7 +720,7 @@ describe('UsageChart car charging (spec 013)', () => {
         const user = userEvent.setup()
         renderWithQuery(<UsageChart locationId="l1" measure="car" />)
         await screen.findByText(/Today so far/)
-        await user.click(screen.getByRole('button', { name: 'NOK' }))
+        await user.click(screen.getByRole('button', { name: 'kr' }))
 
         expect(await screen.findByText('Not priced', { selector: 'p' })).toBeInTheDocument()
         expect(screen.getByText('1 hour not priced')).toBeInTheDocument()
@@ -763,7 +763,7 @@ describe('UsageChart car charging (spec 013)', () => {
         const user = userEvent.setup()
         renderWithQuery(<UsageChart locationId="l1" measure="car" />)
         await screen.findByText(/Today so far/)
-        await user.click(screen.getByRole('button', { name: 'NOK' }))
+        await user.click(screen.getByRole('button', { name: 'kr' }))
 
         expect(await screen.findByText('Charging not priced')).toBeInTheDocument()
         expect(

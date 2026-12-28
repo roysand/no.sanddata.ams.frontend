@@ -182,7 +182,7 @@ export function UsageChart({
           onChange={(value) => update({ unit: value })}
           options={[
             { value: 'kwh', label: 'kWh' },
-            { value: 'nok', label: 'NOK' },
+            { value: 'nok', label: 'kr' },
           ]}
         />
       )}
