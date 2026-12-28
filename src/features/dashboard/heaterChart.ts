@@ -1,12 +1,13 @@
 import { useState } from 'react'
 
-export type HeaterChart = 'water' | 'electricity'
+export type HeaterChart = 'water' | 'electricity' | 'cost'
 
 const KEY = 'ams.heaterChart'
 
 function read(): HeaterChart {
   try {
-    return localStorage.getItem(KEY) === 'electricity' ? 'electricity' : 'water'
+    const saved = localStorage.getItem(KEY)
+    return saved === 'electricity' || saved === 'cost' ? saved : 'water'
   } catch {
     return 'water'
   }

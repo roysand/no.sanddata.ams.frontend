@@ -1,3 +1,4 @@
+import type { ReactNode } from 'react'
 import { ChevronLeft, ChevronRight } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Segmented } from '@/components/ui/segmented'
@@ -11,17 +12,19 @@ const PERIODS: { value: HotWaterPeriod; label: string }[] = [
   { value: 'year', label: 'Year' },
 ]
 
-/** The Day, Week, Month and Year choice, and the arrows that step back and forward. */
+/** The Day, Week, Month and Year choice, what the card puts under it, and the arrows that step back and forward. */
 export function HotWaterPeriodControls({
   state,
   busy,
   canGoBack,
+  children,
 }: {
   state: HotWaterPeriodState
   /** The next period is still loading, so the arrows wait. */
   busy: boolean
   /** Overrides the hot water's own limit (its first recorded day), for the electricity view. */
   canGoBack?: boolean
+  children?: ReactNode
 }) {
   const { period, offset, setOffset, choose, view } = state
   return (
@@ -33,6 +36,7 @@ export function HotWaterPeriodControls({
         onChange={choose}
         options={PERIODS}
       />
+      {children}
       <div className="mt-3 flex items-center justify-between gap-2">
         <Button
           variant="ghost"

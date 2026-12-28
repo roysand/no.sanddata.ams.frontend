@@ -20,8 +20,10 @@ import { ChartTip } from './ChartTip'
 import { useHeaterChart, type HeaterChart } from './heaterChart'
 import {
   electricityRows,
+  costKey,
   electricityText,
   kwhKey,
+  nothingPriced,
   stackedTotal,
   stackElectricity,
   type StackedElectricityRow,
@@ -121,11 +123,12 @@ function AllHotWaterView({ heaters, periodState, chart, onChart }: ViewProps) {
       <Card>
         <CardHeader>
           <CardTitle className="text-base font-extrabold">Hot water used</CardTitle>
-          <ChartSwitch value={chart} onChange={onChart} />
           <HotWaterPeriodControls
             state={periodState}
             busy={results.some((r) => r.isPlaceholderData)}
-          />
+          >
+            <ChartSwitch value={chart} onChange={onChart} />
+          </HotWaterPeriodControls>
         </CardHeader>
         <CardContent className="space-y-3">
           {!loading &&
@@ -268,7 +271,7 @@ function StackedChart({
 
 /**
  * The electricity used by all heaters (spec 022): each bar stacked from the heaters' kWh in their colours, a legend,
- * a tooltip per heater and the total of them all in kWh and kr. A heater that can't be read is named and left out.
+ * a tooltip per heater and the total of them all in kWh and kr, or (`chart` "cost") in kr per bar. A heater that can't be read is named and left out.
  */
 function AllElectricityView({ heaters, periodState, chart, onChart }: ViewProps) {
   const { period, offset, view, now } = periodState
@@ -290,6 +293,8 @@ function AllElectricityView({ heaters, periodState, chart, onChart }: ViewProps)
   }))
   const stacked = stackElectricity(readable)
   const total = stackedTotal(readable)
+  const cost = chart === 'cost'
+  const title = cost ? 'Electricity cost' : 'Electricity used'
 
   let body
   if (loading) {
@@ -308,14 +313,20 @@ function AllElectricityView({ heaters, periodState, chart, onChart }: ViewProps)
           : `No water heating recorded ${view.inline}.`}
       </p>
     )
+  } else if (cost && readable.every((heater) => nothingPriced(heater.rows ?? []))) {
+    body = (
+      <p className="py-4 text-center text-sm text-muted-foreground">
+        The electricity used can&apos;t be priced. Switch to Electricity to see the kWh.
+      </p>
+    )
   } else {
     const hasCost = readable.some((heater) => heater.rows?.some((row) => row.cost !== null))
     body = (
       <>
         <p className="text-sm text-muted-foreground">
-          Electricity used{' '}
+          {title}{' '}
           <span className="text-xl font-extrabold text-foreground tabular-nums">
-            {electricityText(total, hasCost)}
+            {cost ? formatNok(total.cost) : electricityText(total, hasCost)}
           </span>
           {offset === 0 && ' so far'}
         </p>
@@ -334,9 +345,11 @@ function AllElectricityView({ heaters, periodState, chart, onChart }: ViewProps)
           total={total}
           totals={readable.map((heater) => ({
             name: heater.name,
-            kwh: heater.rows?.reduce((sum, row) => sum + (row.kwh ?? 0), 0) ?? null,
-            measured: heater.rows?.some((row) => row.kwh !== null) ?? false,
+            sum:
+              heater.rows?.reduce((sum, row) => sum + ((cost ? row.cost : row.kwh) ?? 0), 0) ?? 0,
+            measured: heater.rows?.some((row) => (cost ? row.cost : row.kwh) !== null) ?? false,
           }))}
+          cost={cost}
           now={now}
         />
       </>
@@ -344,16 +357,17 @@ function AllElectricityView({ heaters, periodState, chart, onChart }: ViewProps)
   }
 
   return (
-    <section aria-label="Electricity used">
+    <section aria-label={title}>
       <Card>
         <CardHeader>
-          <CardTitle className="text-base font-extrabold">Electricity used</CardTitle>
-          <ChartSwitch value={chart} onChange={onChart} />
+          <CardTitle className="text-base font-extrabold">{title}</CardTitle>
           <HotWaterPeriodControls
             state={periodState}
             busy={results.some((r) => r.isPlaceholderData)}
             canGoBack={offset === 0 || total !== null}
-          />
+          >
+            <ChartSwitch value={chart} onChange={onChart} />
+          </HotWaterPeriodControls>
         </CardHeader>
         <CardContent className="space-y-3">
           {!loading &&
@@ -377,6 +391,7 @@ function StackedElectricityChart({
   title,
   total,
   totals,
+  cost,
   now,
 }: {
   rows: StackedElectricityRow[]
@@ -384,21 +399,24 @@ function StackedElectricityChart({
   period: HotWaterPeriod
   title: string
   total: StackedElectricityTotal
-  totals: { name: string; kwh: number | null; measured: boolean }[]
+  totals: { name: string; sum: number; measured: boolean }[]
+  cost: boolean
   now: Date
 }) {
+  const format = cost ? formatNok : formatKwh
+  const seriesKey = cost ? costKey : kwhKey
   const labels = new Map(rows.map((row) => [row.key, row.label]))
   const config: ChartConfig = Object.fromEntries(
-    heaters.map((heater, i) => [kwhKey(i), { label: heater.name, color: heaterColor(i) }]),
+    heaters.map((heater, i) => [seriesKey(i), { label: heater.name, color: heaterColor(i) }]),
   )
   const perHeater = totals
     .filter((heater) => heater.measured)
-    .map((heater) => `${heater.name} ${formatKwh(heater.kwh ?? 0)}`)
+    .map((heater) => `${heater.name} ${format(heater.sum)}`)
     .join(', ')
 
   return (
     <figure
-      aria-label={`Electricity used, ${title}: ${formatKwh(total.kwh)} in total, ${perHeater}`}
+      aria-label={`Electricity ${cost ? 'cost' : 'used'}, ${title}: ${format(cost ? total.cost : total.kwh)} in total, ${perHeater}`}
     >
       <ChartContainer config={config} className="aspect-auto h-48 w-full">
         <BarChart data={rows} margin={{ top: 8, right: 8, left: 0, bottom: 0 }}>
@@ -440,17 +458,25 @@ function StackedElectricityChart({
                           : `${heater.name} ${formatKwh(heater.kwh)} · ${formatNok(heater.cost)}`,
                     note: heater.kwh === null ? 'not measured' : undefined,
                   }))}
-                  total={row.kwh === null ? undefined : formatKwh(row.kwh)}
+                  total={
+                    cost
+                      ? row.cost === null
+                        ? undefined
+                        : formatNok(row.cost)
+                      : row.kwh === null
+                        ? undefined
+                        : formatKwh(row.kwh)
+                  }
                 />
               )
             }}
           />
           {heaters.map((_, i) => (
             <Bar
-              key={kwhKey(i)}
-              dataKey={kwhKey(i)}
-              stackId="kwh"
-              fill={`var(--color-${kwhKey(i)})`}
+              key={seriesKey(i)}
+              dataKey={seriesKey(i)}
+              stackId="electricity"
+              fill={`var(--color-${seriesKey(i)})`}
               maxBarSize={28}
               isAnimationActive={false}
             />
